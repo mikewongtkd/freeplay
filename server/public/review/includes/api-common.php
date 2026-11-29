@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/includes/mock-data.php';
+require_once __DIR__ . '/match-schema.php';
 
 function ivr_db(): PDO
 {
@@ -20,6 +21,7 @@ function ivr_db(): PDO
         if ($schema === false) throw new RuntimeException("IVR database schema not found at {$schemaPath}.");
         $pdo->exec($schema);
     }
+    if (!ivr_has_match_round_schema($pdo)) throw new RuntimeException('Match schema requires offline migration: deploy/db/migrate-match-pairs.php; see docs/match-identifiers.md.');
     $matchColumns = array_column($pdo->query('PRAGMA table_info(ivr_matches)')->fetchAll(), 'name');
     if (!in_array('referee', $matchColumns, true)) $pdo->exec('ALTER TABLE ivr_matches ADD COLUMN referee TEXT');
     if (!in_array('review_jury', $matchColumns, true)) $pdo->exec('ALTER TABLE ivr_matches ADD COLUMN review_jury TEXT');

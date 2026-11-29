@@ -1,5 +1,12 @@
 # FreePlay Database Schema
 
+Match identity: `ivr_matches.id` remains an autoincremented INTEGER. The global
+unique constraint is now `(match_number, round_number)`; match numbers are
+nonempty ASCII digit strings and rounds are non-null positive integers. Saves
+upsert by that pair, retaining the existing ID and review links. Date is not part
+of identity. See [match-identifiers.md](match-identifiers.md) for behavior and the
+offline migration required for existing databases.
+
 **Technical reference**
 
 Current state, entity relationships, constraints, and implementation
@@ -488,10 +495,10 @@ boundary.
 | id                          | INTEGER         | PK                                   |
 | ring\_id                    | INTEGER         | NOT NULL, FK → ivr\_rings.id         |
 | external\_id                | TEXT            | —                                    |
-| match\_number               | TEXT            | NOT NULL                             |
+| match\_number               | TEXT            | NOT NULL, nonempty ASCII digits       |
 | division                    | TEXT            | —                                    |
 | stage                       | TEXT            | —                                    |
-| round\_number               | INTEGER         | —                                    |
+| round\_number               | INTEGER         | NOT NULL, positive integer            |
 | referee                     | TEXT            | —                                    |
 | review\_jury                | TEXT            | —                                    |
 | chung\_competitor\_id       | INTEGER         | FK → ivr\_competitors.id             |
@@ -509,6 +516,9 @@ boundary.
 **Indexes:** idx\_ivr\_matches\_hong (hong\_competitor\_id);
 idx\_ivr\_matches\_chung (chung\_competitor\_id);
 idx\_ivr\_matches\_ring\_status (ring\_id, status)
+
+**Uniqueness:** `(match_number, round_number)` globally; external IDs, when set,
+are unique within `(ring_id, external_id, round_number)`.
 
 ### ivr\_review\_requests
 

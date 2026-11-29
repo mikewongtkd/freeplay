@@ -9,12 +9,12 @@ function ivr_mock_match(int $ring): array
     return [
         'ring' => $ring,
         'match' => [
-            'number' => 'M-042',
-            'division' => 'Senior Black Belt · Men -68 kg',
-            'stage' => 'Quarterfinal',
+            'number' => '101',
+            'division' => '',
+            'stage' => 'Final',
             'round' => 2,
-            'chung' => ['name' => 'J. PARK', 'team' => 'BLUE DRAGON', 'quota' => 1],
-            'hong' => ['name' => 'A. KIM', 'team' => 'TIGER TKD', 'quota' => 1],
+            'chung' => ['name' => 'Chung', 'team' => 'CHUNG', 'quota' => 1],
+            'hong' => ['name' => 'Hong', 'team' => 'HONG', 'quota' => 1],
         ],
         'timeline' => [
             'start' => max($recordingStart, $roundStart - 30),

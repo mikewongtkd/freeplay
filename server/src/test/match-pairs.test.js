@@ -1,0 +1,62 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {spawn,spawnSync}=require('node:child_process');
+const php=process.env.FREEPLAY_PHP||(fs.existsSync('/opt/homebrew/bin/php')?'/opt/homebrew/bin/php':'php');
+const root=path.join(__dirname,'../..');
+const run=(script,args=[])=>spawnSync(php,['-r',script,...args],{encoding:'utf8'});
+function fixture(t){const probe=run('echo extension_loaded("pdo_sqlite")?"yes":"no";');if(probe.error||probe.stdout!=='yes'){t.skip('PHP SQLite unavailable');return null;}const dir=fs.mkdtempSync(path.join(os.tmpdir(),'freeplay-match-pairs-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));return dir;}
+
+test('pair migration preserves integer IDs, review references and autoincrement; rejects duplicate pairs',t=>{
+  const dir=fixture(t);if(!dir)return;
+  const current=fs.readFileSync(path.join(root,'deploy/db/schema.sql'),'utf8');
+  const legacy=current.replace("match_number TEXT NOT NULL CHECK (length(match_number)>0 AND match_number NOT GLOB '*[^0-9]*')",'match_number TEXT NOT NULL')
+    .replace("round_number INTEGER NOT NULL CHECK (typeof(round_number)='integer' AND round_number > 0)",'round_number INTEGER CHECK (round_number IS NULL OR round_number > 0)')
+    .replace('UNIQUE (match_number, round_number)','UNIQUE (ring_id, match_number)').replace('UNIQUE (ring_id, external_id, round_number)','UNIQUE (ring_id, external_id)');
+  const file=path.join(dir,'legacy.sql');fs.writeFileSync(file,legacy);
+  const result=run(`require ${JSON.stringify(path.join(root,'deploy/db/migrate-match-pairs.php'))};
+    $schema=file_get_contents(${JSON.stringify(path.join(root,'deploy/db/schema.sql'))});$legacy=file_get_contents($argv[1]);
+    function old_db($sql){$db=new PDO('sqlite::memory:');$db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);$db->exec($sql);$db->exec("INSERT INTO ivr_tournaments(id,name) VALUES (1,'T');INSERT INTO ivr_rings(id,tournament_id,ring_number) VALUES (1,1,1),(2,1,2)");return $db;}
+    $db=old_db($legacy);
+    $db->exec("INSERT INTO ivr_matches(id,ring_id,match_number,round_number) VALUES (7,1,'001',1),(100,1,'002',1);DELETE FROM ivr_matches WHERE id=100;
+      INSERT INTO ivr_review_requests(id,public_id,ring_id,match_id,side,origin,request_mark_epoch_us) VALUES (3,'R001',1,7,'chung','coach',1),(4,'R002',1,NULL,'hong','referee',1);
+      UPDATE ivr_review_requests SET linked_review_id=4 WHERE id=3;
+      INSERT INTO ivr_review_decisions(review_request_id,result,decided_at_epoch_us) VALUES (3,'accepted',1)");
+    if(!migrate_match_round($db,$schema)['dryRun'])exit(1);
+    if(ivr_has_match_round_schema($db))exit(2);
+    migrate_match_round($db,$schema,true);
+    if(!ivr_has_match_round_schema($db))exit(3);
+    if($db->query('SELECT id FROM ivr_matches')->fetchColumn()!=7)exit(4);
+    if($db->query('SELECT match_id FROM ivr_review_requests WHERE id=3')->fetchColumn()!=7)exit(5);
+    if($db->query('SELECT linked_review_id FROM ivr_review_requests WHERE id=3')->fetchColumn()!=4)exit(6);
+    if($db->query('SELECT count(*) FROM ivr_review_decisions')->fetchColumn()!=1)exit(7);
+    $db->exec("INSERT INTO ivr_matches(ring_id,match_number,round_number) VALUES (1,'001',2)");if($db->lastInsertId()<=100)exit(8);
+    if($db->query('PRAGMA foreign_key_check')->fetchAll())exit(9);
+    if(migrate_match_round($db,$schema,true)['changed'])exit(10);
+    $bad=old_db($legacy);$bad->exec("INSERT INTO ivr_matches(ring_id,match_number,round_number) VALUES (1,'001',1),(2,'001',1)");
+    try{migrate_match_round($bad,$schema,true);exit(11);}catch(RuntimeException $e){if(!str_contains($e->getMessage(),'Duplicate'))throw $e;}
+    if($bad->query('SELECT count(*) FROM ivr_matches')->fetchColumn()!=2)exit(12);
+    $null=old_db($legacy);$null->exec("INSERT INTO ivr_matches(ring_id,match_number) VALUES (1,'001')");
+    try{migrate_match_round($null,$schema,true);exit(13);}catch(RuntimeException $e){}
+  `,[file]);assert.equal(result.status,0,result.stderr+' exit='+result.status);
+});
+
+test('match upsert keeps ID across date/ring changes and creates new rounds regardless of stale form ID',async t=>{
+  const dir=fixture(t);if(!dir)return;
+  const db=path.join(dir,'freeplay.sqlite');
+  const setup=run('$db=new PDO("sqlite:".$argv[1]);$db->exec(file_get_contents($argv[2]));',[db,path.join(root,'deploy/db/schema.sql')]);assert.equal(setup.status,0,setup.stderr);
+  const net=require('node:net'),listener=net.createServer();
+  await new Promise((resolve,reject)=>{listener.once('error',reject);listener.listen(0,'127.0.0.1',resolve);});const port=listener.address().port;await new Promise(resolve=>listener.close(resolve));
+  const server=spawn(php,['-d','session.save_path='+dir,'-S','127.0.0.1:'+port,'-t',path.join(root,'public')],{env:{...process.env,FREEPLAY_DB:db},stdio:['ignore','ignore','pipe']});let logs='';server.stderr.on('data',chunk=>logs+=chunk);
+  t.after(async()=>{server.kill();if(server.exitCode===null)await new Promise(resolve=>server.once('exit',resolve));});
+  const url=`http://127.0.0.1:${port}/review/api/match.php`;let ready=false;
+  for(let i=0;i<60;i++){try{await fetch(url);ready=true;break;}catch{await new Promise(resolve=>setTimeout(resolve,50));}}assert.ok(ready,logs);
+  const body={ring:1,matchNumber:'001',round:1,start:1795824000,chungName:'Chung',hongName:'Hong'};
+  async function save(changes={}){const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,...changes})});return {status:res.status,json:await res.json()};}
+  const first=await save();assert.equal(first.status,200,JSON.stringify(first.json));const id=first.json.data.match.id;assert.equal(typeof id,'number');
+  const updated=await save({start:body.start+86400,chungName:'Updated'});assert.equal(updated.json.data.match.id,id);assert.equal(updated.json.data.match.chung.name,'Updated');
+  const second=await save({matchId:id,round:2});assert.equal(second.status,200,JSON.stringify(second.json));assert.notEqual(second.json.data.match.id,id);
+  const ring=await save({ring:2});assert.equal(ring.json.data.match.id,id);
+  const lookup=await fetch(url+'?ring=1&match=001&round=2');assert.equal((await lookup.json()).data.match.id,second.json.data.match.id);
+  for(const matchNumber of ['abc','1.5','-1',''])assert.equal((await save({matchNumber})).status,400);
+  const count=run('$db=new PDO("sqlite:".$argv[1]);echo $db->query("SELECT count(*) FROM ivr_matches")->fetchColumn();',[db]);assert.equal(count.stdout,'2');
+});

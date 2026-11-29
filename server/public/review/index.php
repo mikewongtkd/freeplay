@@ -15,11 +15,11 @@ if ($requestedMatchNumber !== '') {
             SELECT m.id, r.ring_number
             FROM ivr_matches m
             JOIN ivr_rings r ON r.id = m.ring_id
-            WHERE m.match_number = :match_number
+            WHERE m.match_number = :match_number AND m.round_number = :round_number
             ORDER BY CASE WHEN r.ring_number = :ring_number THEN 0 ELSE 1 END,
                      m.updated_at DESC, m.id DESC
             SQL);
-        $statement->execute(['match_number' => $requestedMatchNumber, 'ring_number' => $ring]);
+        $statement->execute(['match_number' => $requestedMatchNumber, 'ring_number' => $ring, 'round_number' => $requestedRound]);
         $matches = $statement->fetchAll();
         if ($matches === []) {
             $matchRequestError = [
