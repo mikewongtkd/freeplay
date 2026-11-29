@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require_once dirname(__DIR__, 2) . '/public/review/includes/match-schema.php';
+require_once 'review/includes/match-schema.php';
 
 function migrate_match_round(PDO $db, string $schema, bool $apply = false): array
 {
@@ -12,7 +12,7 @@ function migrate_match_round(PDO $db, string $schema, bool $apply = false): arra
     if ($db->query('PRAGMA foreign_key_check')->fetchAll()) throw new RuntimeException('Resolve existing foreign-key violations before migration.');
     $seen = [];
     foreach ($db->query('SELECT id,match_number,round_number FROM ivr_matches')->fetchAll() as $row) {
-        if (!preg_match('/^[0-9]+$/D', (string) $row['match_number']) || !is_int($row['round_number']) || $row['round_number'] < 1) throw new RuntimeException('Match ' . $row['id'] . ' requires a digits-only number and positive integer round.');
+        if (trim((string) $row['match_number']) === '' || !is_int($row['round_number']) || $row['round_number'] < 1) throw new RuntimeException('Match ' . $row['id'] . ' requires a nonempty number and positive round.');
         $key = $row['match_number'] . ' ' . $row['round_number'];
         if (isset($seen[$key])) throw new RuntimeException('Duplicate match/round pair: ' . $key . '. Resolve duplicates explicitly; matches and reviews will not be merged.');
         $seen[$key] = true;
@@ -53,7 +53,7 @@ if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE
         /match-pairs.php /path/freeplay.sqlite [--apply --offline]');
         if ($apply && !in_array('--offline', $argv, true)) throw new RuntimeException('--offline acknowledges that ingestion, management and PHP writers have been stopped.');
         $db = new PDO('sqlite:' . $file); $db->exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON');
-        $schema = (string) file_get_contents(__DIR__ . '/schema.sql');
+        $schema = (string) file_get_contents(__DIR__ . '/../schema.sql');
         $result = migrate_match_round($db, $schema);
         if ($apply && $result['changed']) {
             $backup = $file . '.before-match-pairs.' . bin2hex(random_bytes(8));

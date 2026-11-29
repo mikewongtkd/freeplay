@@ -2,7 +2,7 @@
 
 Match identity: `ivr_matches.id` remains an autoincremented INTEGER. The global
 unique constraint is now `(match_number, round_number)`; match numbers are
-nonempty ASCII digit strings and rounds are non-null positive integers. Saves
+nonempty text strings and rounds are non-null positive integers. Saves
 upsert by that pair, retaining the existing ID and review links. Date is not part
 of identity. See [match-identifiers.md](match-identifiers.md) for behavior and the
 offline migration required for existing databases.
@@ -495,7 +495,7 @@ boundary.
 | id                          | INTEGER         | PK                                   |
 | ring\_id                    | INTEGER         | NOT NULL, FK → ivr\_rings.id         |
 | external\_id                | TEXT            | —                                    |
-| match\_number               | TEXT            | NOT NULL, nonempty ASCII digits       |
+| match\_number               | TEXT            | NOT NULL, nonempty text       |
 | division                    | TEXT            | —                                    |
 | stage                       | TEXT            | —                                    |
 | round\_number               | INTEGER         | NOT NULL, positive integer            |

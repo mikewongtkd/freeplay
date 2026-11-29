@@ -89,7 +89,7 @@ CREATE TABLE IF NOT EXISTS ivr_matches (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ring_id INTEGER NOT NULL,
     external_id TEXT,
-    match_number TEXT NOT NULL CHECK (length(match_number)>0 AND match_number NOT GLOB '*[^0-9]*'),
+    match_number TEXT NOT NULL CHECK (length(trim(match_number))>0),
     division TEXT,
     stage TEXT,
     round_number INTEGER NOT NULL CHECK (typeof(round_number)='integer' AND round_number > 0),

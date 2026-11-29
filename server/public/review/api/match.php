@@ -115,8 +115,8 @@ $hongName = trim((string) ($body['hongName'] ?? ''));
 $start = filter_var($body['start'] ?? null, FILTER_VALIDATE_FLOAT);
 $round = filter_var($body['round'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 $requestedRing = filter_var($body['ring'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 14]]);
-if (!preg_match('/^[0-9]+$/D', $matchNumber) || $chungName === '' || $hongName === '' || $start === false || $start <= 0 || $round === false || $requestedRing === false) {
-    ivr_json(['ok' => false, 'error' => ['code' => 'invalid_match', 'message' => 'A digits-only match number, positive round, both competitors, and a valid timeline start are required.']], 400);
+if ($matchNumber === '' || $chungName === '' || $hongName === '' || $start === false || $start <= 0 || $round === false || $requestedRing === false) {
+    ivr_json(['ok' => false, 'error' => ['code' => 'invalid_match', 'message' => 'A nonempty match number, positive round, both competitors, and a valid timeline start are required.']], 400);
 }
 
 $db->beginTransaction();

@@ -6,7 +6,7 @@ review children continue referencing review-request IDs.
 
 The global identity constraint is `UNIQUE(match_number, round_number)`.
 Date, ring and tournament are not components. The match number is a nonempty
-ASCII digit string; leading zeroes are preserved (`001` differs from `1`).
+text string; leading zeroes are preserved (`001` differs from `1`).
 Round is a non-null positive integer, so NULL cannot bypass pair uniqueness.
 External IDs, when present, are unique per ring and round.
 
@@ -22,7 +22,9 @@ another round's saved record.
 ## Existing databases
 
 Fresh databases use `deploy/db/schema.sql`. Existing databases with the old
-`UNIQUE(ring_id, match_number)` definition need an offline table rebuild.
+`UNIQUE(ring_id, match_number)` definition or the previous digits-only CHECK
+constraint need an offline table rebuild. Nonempty match labels may contain
+letters, spaces and punctuation; the API trims surrounding whitespace.
 Startup refuses that outdated schema rather than modifying it while recording.
 No migration is automatically run against tournament data.
 
@@ -30,13 +32,13 @@ Stop ingestion, management workers and PHP/Apache writers. Keep them stopped
 throughout migration. Preview:
 
 ```sh
-php deploy/db/migrate-match-pairs.php /absolute/path/freeplay.sqlite
+php deploy/db/migrate/match-round.php /absolute/path/freeplay.sqlite
 ```
 
 Apply only after checking the preview:
 
 ```sh
-php deploy/db/migrate-match-pairs.php /absolute/path/freeplay.sqlite --apply --offline
+php deploy/db/migrate/match-round.php /absolute/path/freeplay.sqlite --apply --offline
 ```
 
 The apply command creates a uniquely named consistent `VACUUM INTO` backup first.
@@ -47,7 +49,7 @@ procedure temporarily suspends enforcement around the rebuild, then re-enables
 it; a final foreign-key violation causes rollback. Existing review references,
 nullable links and review children remain unchanged.
 
-Duplicate pairs across rings, missing rounds, invalid match numbers, foreign-key
+Duplicate pairs across rings, missing rounds, empty match numbers, foreign-key
 violations or unsupported custom columns/indexes/triggers cause refusal, not an
 automatic merge or deletion. Resolve such conflicts explicitly before applying.
 Already-current schemas are unchanged. This tool supports the existing integer-ID
