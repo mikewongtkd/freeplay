@@ -28,7 +28,7 @@ $authorized = $conf !== null && management_authorized($conf);
 ?>
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FreePlay Data Management</title><link rel="stylesheet" href="../../vendor/bootstrap/5.3.3/css/bootstrap.min.css"></head>
-<body class="bg-body-tertiary"><nav class="navbar navbar-dark bg-dark"><div class="container-fluid"><a class="navbar-brand" href="../../index.php">FreePlay</a><span class="text-white">Data Management</span></div></nav>
+<body class="bg-body-tertiary"><?php require_once dirname(__DIR__, 2) . '/includes/admin-navigation.php'; fp_admin_navigation('data'); ?>
 <main class="container py-4"><h1 class="h3">Data Management</h1>
 <?php if ($error): ?><div class="alert alert-danger"><?= management_escape($error) ?></div><?php endif; ?>
 <?php if (!$authorized): ?>
@@ -62,4 +62,4 @@ $authorized = $conf !== null && management_authorized($conf);
 <section class="card card-body my-3"><h2 class="h5">Operation History</h2><div class="table-responsive"><table class="table"><thead><tr><th>Created</th><th>Operation</th><th>State</th><th>Progress</th><th>Actions</th></tr></thead><tbody id="history"></tbody></table></div></section>
 <section class="card card-body"><h2 class="h5">Operation details</h2><p>Findings and date selection are diagnostic previews. Ambiguous records require resolution before extraction.</p><pre id="details" class="text-wrap" aria-live="polite">Select an operation to view its results and journal.</pre></section>
 </div><script src="../../vendor/jquery/3.7.1/jquery.min.js"></script><script src="console.js"></script>
-<?php endif; ?></main></body></html>
+<?php endif; ?></main><script src="../../vendor/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script></body></html>

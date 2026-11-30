@@ -10,9 +10,7 @@
 <link href="css/app.css" rel="stylesheet">
 </head>
 <body class="bg-body-tertiary">
-<nav class="navbar navbar-dark bg-dark shadow-sm">
-  <div class="container-fluid"><span class="navbar-brand mb-0 h1">FreePlay Video Server</span><div><a href="admin/data/" class="btn btn-sm btn-outline-light me-2">Data Management</a><a href="tests/" class="btn btn-sm btn-outline-light me-2">Test Suites</a><span id="liveCount" class="badge text-bg-secondary">0 LIVE</span></div></div>
-</nav>
+<?php require_once __DIR__ . '/includes/admin-navigation.php'; fp_admin_navigation('dashboard', 'live'); ?>
 <main class="container-fluid py-3">
   <div class="d-flex justify-content-between align-items-center mb-3">
     <div><h1 class="h4 mb-1">Ring Dashboard</h1><div class="text-secondary small">Tournament IVR System status monitor</div></div>
@@ -33,6 +31,7 @@
       </div>
     </aside>
   </div>
+  <?php require_once __DIR__ . '/includes/service-status.php'; fp_service_status_panel(); ?>
 </main>
 <script src="vendor/jquery/3.7.1/jquery.min.js"></script>
 <script src="vendor/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>

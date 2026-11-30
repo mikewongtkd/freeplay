@@ -10,12 +10,7 @@
   <link href="../css/callout.css" rel="stylesheet">
 </head>
 <body class="bg-body-tertiary">
-  <nav class="navbar navbar-dark bg-dark">
-    <div class="container-fluid">
-      <div><a class="navbar-brand" href="../index.php">← FreePlay</a><a class="btn btn-sm btn-outline-light" href="index.php">Test Suites</a></div>
-      <span id="testMode" class="badge text-bg-secondary">TEST MODE OFF</span>
-    </div>
-  </nav>
+  <?php require_once dirname(__DIR__) . '/includes/admin-navigation.php'; fp_admin_navigation('tests', 'test-mode'); ?>
   <main class="container-fluid py-3">
     <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center">
       <div><h1 class="h3 mb-1">Ingestion Test Report</h1><div class="text-secondary">FPV1 camera-to-server validation</div></div>

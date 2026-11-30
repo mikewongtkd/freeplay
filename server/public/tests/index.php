@@ -9,7 +9,7 @@
   <link href="../css/app.css" rel="stylesheet">
 </head>
 <body class="bg-body-tertiary">
-  <nav class="navbar navbar-dark bg-dark"><div class="container-fluid"><a class="navbar-brand" href="../index.php">← FreePlay</a></div></nav>
+  <?php require_once dirname(__DIR__) . '/includes/admin-navigation.php'; fp_admin_navigation('tests'); ?>
   <main class="container py-4">
     <div class="mb-4"><h1 class="h3 mb-1">Test Suites</h1><div class="text-secondary">Validation and readiness reports for the FreePlay system</div></div>
     <div class="row g-3">
@@ -24,5 +24,6 @@
       </div>
     </div>
   </main>
+<script src="../vendor/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>
