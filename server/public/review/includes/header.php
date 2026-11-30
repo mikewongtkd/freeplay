@@ -18,6 +18,9 @@ $headerMode = $headerMode ?? 'review';
 </head>
 <body class="<?= htmlspecialchars($bodyClass, ENT_QUOTES, 'UTF-8') ?>">
 <a class="visually-hidden-focusable skip-link" href="#ivrMain">Skip to main content</a>
+<?php if (in_array($headerMode, ['matches', 'report'], true)): ?>
+  <?php require_once dirname(__DIR__, 2) . '/includes/admin-navigation.php'; fp_admin_navigation($headerMode); ?>
+<?php else: ?>
 <header class="ivr-header navbar navbar-dark px-3 py-2">
   <div class="d-flex align-items-center gap-3 min-w-0">
     <a class="navbar-brand fw-bold m-0" href="/index.php">FreePlay</a>
@@ -62,3 +65,4 @@ $headerMode = $headerMode ?? 'review';
   <?php endif; ?>
   </div>
 </header>
+<?php endif; ?>
