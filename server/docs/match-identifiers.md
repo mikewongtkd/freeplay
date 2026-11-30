@@ -43,8 +43,10 @@ clears its previous end time. Choose another round explicitly in Match Informati
 
 A new match defaults to Stage `Final`, retains the previous Division, and clears
 officials, competitors, teams and quotas (zero). A missing later round copies the
-nearest preceding saved round's details, with independent competitor records so
-editing it does not change the preceding round. Timing/lifecycle fields are not
+nearest preceding saved round's details. Editing Chung or Hong competitor name
+or team propagates that side's name/team to every round with the same match
+number. Quotas, officials and timing remain round-specific. Competitor records
+shared by unrelated matches are not modified by this propagation. Timing/lifecycle fields are not
 copied. Existing rounds always load their saved details. Partial match records and
 blank competitor names are allowed; there is no tournament-schema migration.
 

@@ -192,19 +192,36 @@ try {
         $start = null;
     }
 
-    $saveCompetitor = function (?int $id, string $name, string $team) use ($db, $tournamentId): ?int {
-        if ($name === '') return null;
+    $competitorDetails = function (?int $id) use ($db): array {
+        if ($id === null) return ['display_name' => '', 'team_name' => ''];
+        $statement = $db->prepare('SELECT display_name,team_name,tournament_id FROM ivr_competitors WHERE id=?');
+        $statement->execute([$id]);
+        return $statement->fetch() ?: ['display_name' => '', 'team_name' => ''];
+    };
+    $saveCompetitor = function (?int $id, string $name, string $team, int $parentTournament) use ($db, $competitorDetails): ?int {
+        if ($name === '' && $team === '') return null;
         if ($id !== null) {
-            $statement = $db->prepare('UPDATE ivr_competitors SET display_name=?,team_name=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tournament_id=?');
-            $statement->execute([$name, $team ?: null, $id, $tournamentId]);
-            return $id;
+            $old = $competitorDetails($id);
+            if (($old['tournament_id'] ?? null) === $parentTournament && $old['display_name'] === $name && ($old['team_name'] ?? '') === $team) return $id;
         }
+        // Clone on change: the old competitor may also belong to another match.
         $statement = $db->prepare('INSERT INTO ivr_competitors(tournament_id,display_name,team_name) VALUES (?,?,?)');
-        $statement->execute([$tournamentId, $name, $team ?: null]);
+        $statement->execute([$parentTournament, $name, $team ?: null]);
         return (int) $db->lastInsertId();
     };
-    $chungId = $saveCompetitor($existing === null || $existing['chung_competitor_id'] === null ? null : (int) $existing['chung_competitor_id'], $chungName, trim((string) ($body['chungTeam'] ?? '')));
-    $hongId = $saveCompetitor($existing === null || $existing['hong_competitor_id'] === null ? null : (int) $existing['hong_competitor_id'], $hongName, trim((string) ($body['hongTeam'] ?? '')));
+    $sides = [
+        'chung' => ['name' => $chungName, 'team' => trim((string) ($body['chungTeam'] ?? ''))],
+        'hong' => ['name' => $hongName, 'team' => trim((string) ($body['hongTeam'] ?? ''))],
+    ];
+    $changedSides = []; $sideIds = [];
+    foreach ($sides as $side => $details) {
+        $oldId = $existing[$side . '_competitor_id'] ?? null;
+        $old = $competitorDetails($oldId === null ? null : (int) $oldId);
+        $changedSides[$side] = !$selecting && ($body['action'] ?? '') !== 'start'
+            && ($old['display_name'] !== $details['name'] || ($old['team_name'] ?? '') !== $details['team']);
+        $sideIds[$side] = $saveCompetitor($oldId === null ? null : (int) $oldId, $details['name'], $details['team'], $tournamentId);
+    }
+    $chungId = $sideIds['chung']; $hongId = $sideIds['hong'];
     $values = [
         $matchNumber, trim((string) ($body['division'] ?? '')) ?: null, trim((string) ($body['stage'] ?? '')) ?: null, $round,
         trim((string) ($body['referee'] ?? '')) ?: null, trim((string) ($body['reviewJury'] ?? '')) ?: null,
@@ -219,6 +236,24 @@ try {
         chung_competitor_id=excluded.chung_competitor_id,hong_competitor_id=excluded.hong_competitor_id,chung_quota=excluded.chung_quota,hong_quota=excluded.hong_quota,
         recording_start_epoch_us=COALESCE(excluded.recording_start_epoch_us,ivr_matches.recording_start_epoch_us),status=excluded.status,updated_at=CURRENT_TIMESTAMP");
     $statement->execute([$ringId, ...$values]);
+    if (in_array(true, $changedSides, true)) {
+        $rounds = $db->prepare('SELECT m.id,m.chung_competitor_id,m.hong_competitor_id,r.tournament_id FROM ivr_matches m JOIN ivr_rings r ON r.id=m.ring_id WHERE m.match_number=?');
+        $rounds->execute([$matchNumber]);
+        $allRounds = $rounds->fetchAll();
+        foreach ($sides as $side => $details) {
+            if (!$changedSides[$side]) continue;
+            $idsByTournament = [$tournamentId => $sideIds[$side]];
+            foreach ($allRounds as $target) {
+                $parent = (int) $target['tournament_id'];
+                if (!array_key_exists($parent, $idsByTournament)) {
+                    $oldId = $target[$side . '_competitor_id'];
+                    $idsByTournament[$parent] = $saveCompetitor($oldId === null ? null : (int) $oldId, $details['name'], $details['team'], $parent);
+                }
+                $db->prepare('UPDATE ivr_matches SET ' . $side . '_competitor_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=?')->execute([$idsByTournament[$parent], $target['id']]);
+            }
+        }
+    }
+
     if (($body['action'] ?? '') === 'start') {
         $db->prepare('UPDATE ivr_matches SET started_at_epoch_us=recording_start_epoch_us,ended_at_epoch_us=NULL WHERE match_number=? AND round_number=?')->execute([$matchNumber, $round]);
     }

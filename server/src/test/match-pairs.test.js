@@ -85,12 +85,29 @@ test('match upsert keeps ID across date/ring changes and creates new rounds rega
   assert.notEqual(inherited.json.data.match.id,fresh.id);
   const edited=await save({matchNumber:'102',round:2,chungName:'Changed round two',hongName:'Bob'});assert.equal(edited.status,200);
   const original=await save({action:'select',matchNumber:'102',round:1});
-  assert.equal(original.json.data.created,false);assert.equal(original.json.data.match.chung.name,'Alice');
+  assert.equal(original.json.data.created,false);assert.equal(original.json.data.match.chung.name,'Changed round two');
   assert.equal(original.json.data.match.referee,'Referee');assert.equal(original.json.data.match.id,fresh.id);
   const reload=await save({action:'select',matchNumber:'102',round:2});
   assert.equal(reload.json.data.created,false);assert.equal(reload.json.data.match.chung.name,'Changed round two');
   const highRound=await save({action:'select',matchNumber:'102',round:4});
   assert.equal(highRound.status,200);assert.equal(highRound.json.data.match.round,4);
+  const share=run(`$db=new PDO("sqlite:".$argv[1]);$db->exec("INSERT INTO ivr_matches(ring_id,match_number,round_number,chung_competitor_id)
+    SELECT ring_id,'UNRELATED',1,chung_competitor_id FROM ivr_matches WHERE match_number='102' AND round_number=1");`,[db]);
+  assert.equal(share.status,0,share.stderr);
+  const propagated=await save({matchNumber:'102',round:2,chungName:'All rounds Chung',chungTeam:'New Chung Team',hongName:'Bob',hongTeam:'New Hong Team'});
+  assert.equal(propagated.status,200,JSON.stringify(propagated.json));
+  for(const round of [1,2,4]) {
+    const row=await save({action:'select',matchNumber:'102',round});
+    assert.equal(row.json.data.match.chung.name,'All rounds Chung');assert.equal(row.json.data.match.chung.team,'New Chung Team');
+    assert.equal(row.json.data.match.hong.name,'Bob');assert.equal(row.json.data.match.hong.team,'New Hong Team');
+    if(round===1){assert.equal(row.json.data.match.chung.quota,2);assert.equal(row.json.data.match.referee,'Referee');assert.equal(row.json.data.match.stage,'Semifinal');}
+  }
+  const unrelated=await save({action:'select',matchNumber:'UNRELATED',round:1});
+  assert.equal(unrelated.json.data.match.chung.name,'Changed round two');
+  const cleared=await save({matchNumber:'102',round:2,chungName:'',chungTeam:'',hongName:'Bob',hongTeam:'New Hong Team'});
+  assert.equal(cleared.status,200);
+  const clearedOther=await save({action:'select',matchNumber:'102',round:4});assert.equal(clearedOther.json.data.match.chung.name,'');assert.equal(clearedOther.json.data.match.chung.team,'');
+
   const blankSave=await save({matchNumber:'103',round:1,start:'',chungName:'',hongName:''});
   assert.equal(blankSave.status,200,JSON.stringify(blankSave.json));
   const invalidRound=await save({action:'select',matchNumber:'103',round:1.5});assert.equal(invalidRound.status,400);
@@ -117,6 +134,8 @@ test('match upsert keeps ID across date/ring changes and creates new rounds rega
   const matchesPage=await fetch(`http://127.0.0.1:${port}/review/matches.php`);const matchesHtml=await matchesPage.text();
   assert.match(matchesHtml,/data-match-number="CUSTOM"/);assert.equal((matchesHtml.match(/id="matchModal"/g)||[]).length,1);
   assert.match(matchesHtml,/match-editor\.js/);
+  assert.match(matchesHtml,/<td class="text-end d-print-none">/);
+  assert.match(matchesHtml,/<th class="d-print-none">/);
   const reportPage=await fetch(`http://127.0.0.1:${port}/review/report.php`);assert.match(await reportPage.text(),/data-match-number="CUSTOM"/);
   const reportEdited=await save({matchNumber:'CUSTOM',chungName:'Edited competitor'});
   assert.equal(reportEdited.status,200,JSON.stringify(reportEdited.json));assert.equal(reportEdited.json.data.match.id,900);
