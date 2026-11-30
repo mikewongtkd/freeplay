@@ -15,7 +15,7 @@ import {
 } from "./state.js";
 import { mockServer } from "./mock-server.js";
 import { reviewController } from "./review-controller.js";
-import { playbackController, requestPlaybackLimit } from "./playback-controller.js";
+import { playbackController, requestPlaybackLimit, timelineGrowthPaused } from "./playback-controller.js";
 import { cameraController } from "./camera-controller.js";
 import { timelineController } from "./timeline-controller.js";
 import { psselController } from "./pssel-controller.js";
@@ -563,8 +563,8 @@ function renderRoundControls() {
 
 function updatePlaybackValues() {
   renderRoundControls();
-  const timelinePaused = state.timelinePaused || state.timelineFixedEnd;
-  $("#pauseTimelineButton").toggleClass("active", timelinePaused).attr("aria-pressed", String(timelinePaused));
+  const timelinePaused = timelineGrowthPaused() || state.timelineFixedEnd;
+  $("#pauseTimelineButton").toggleClass("d-none", timelinePaused).attr("aria-pressed", String(timelinePaused));
   if (renderedPlaying !== state.isPlaying) {
     setClass(
       "#playPauseIcon",
