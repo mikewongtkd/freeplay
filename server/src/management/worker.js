@@ -110,8 +110,8 @@ async function executeNext(db, Database, config) {
       report({phase:'analysis',message:op.type === 'inspect' ? 'Starting snapshot checks' : 'Resolving date selection and dependencies; duration depends on database size'});
       if (op.type === 'inspect') result = inspect(snapshot,{...config,onProgress:report});
       else if (params.intervals) {
-        result = {selectedDates:params.dates,timezone:'UTC',previews:params.intervals.map(interval => datePreview(snapshot,interval)),
-          archiveEligible:false,policy:'Separate previews for the selected UTC recording dates only. Shared boundary dependencies can appear in more than one preview; counts must not be summed.'};
+        result = {selectedDates:params.dates,timezone:params.intervals[0]?.timezone || 'UTC',previews:params.intervals.map(interval => datePreview(snapshot,interval)),
+          archiveEligible:false,policy:'Separate previews for the selected recording dates in the configured timezone only. Shared boundary dependencies can appear in more than one preview; counts must not be summed.'};
       } else result = datePreview(snapshot,params.interval);
       result.snapshot = file;
       snapshot.close(); snapshot = null;

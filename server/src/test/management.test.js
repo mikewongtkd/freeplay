@@ -180,7 +180,7 @@ test('HTTP console enforces password, CSRF, operation allowlist and queue exclus
   const port=listener.address().port; await new Promise(resolve=>listener.close(resolve));
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'freeplay-admin-http-'));
   const configFile=path.join(root,'config.json');
-  const config={fpConf:{adminPass:hash.stdout,dataDir:root,db:path.join(root,'source.sqlite')}};
+  const config={fpConf:{timezone:'America/Los_Angeles',adminPass:hash.stdout,dataDir:root,db:path.join(root,'source.sqlite')}};
   config.fpConf.videoDir=path.join(root,'video');fs.mkdirSync(config.fpConf.videoDir);
   for (const day of ['2026-11-03','2026-11-01','2026-02-30','unrelated']) fs.mkdirSync(path.join(config.fpConf.videoDir,day));
   fs.writeFileSync(path.join(config.fpConf.videoDir,'2026-11-02'),'not a directory');
@@ -222,7 +222,9 @@ test('HTTP console enforces password, CSRF, operation allowlist and queue exclus
   const params=JSON.parse((await dayDetail.json()).data.operation.parameters);
   assert.deepEqual(params.dates,['2026-11-01','2026-11-03']);
   assert.equal(params.intervals.length,2);
-  assert.ok(params.intervals.every(interval=>interval.timezone==='UTC'&&interval.endUs-interval.startUs===86400000000));
+  assert.ok(params.intervals.every(interval=>interval.timezone==='America/Los_Angeles'));
+  assert.equal(params.intervals[0].endUs-params.intervals[0].startUs,25*3600000000);
+  assert.equal(params.intervals[1].endUs-params.intervals[1].startUs,24*3600000000);
   assert.equal((await post({action:'cancel',id:dayId})).status,200);
   const status=await fetch(base+'api.php',{headers:{Cookie:loggedCookie}});
   assert.equal((await status.json()).data.mode.mode,'INSPECTION_ONLY');

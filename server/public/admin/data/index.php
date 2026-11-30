@@ -52,7 +52,7 @@ $authorized = $conf !== null && management_authorized($conf);
 </div></section>
 <section class="col-lg-6"><form id="date-form" class="card card-body h-100">
 <h2 class="h5">Archive Data</h2>
-<p class="small text-secondary">Select recording dates from <span id="archive-video-root">the video directory</span>. Dates are UTC.</p>
+<p class="small text-secondary">Select recording dates from <span id="archive-video-root">the video directory</span>. Dates use <span id="archive-timezone">the configured timezone</span>.</p>
 <fieldset class="mb-3"><legend class="fs-6">Recording dates</legend><div id="archive-dates" aria-live="polite">Loading recording dates…</div></fieldset>
 <div class="d-flex flex-wrap gap-2"><button id="archive-preview" class="btn btn-primary" disabled>Preview selected dates</button><button id="refresh-dates" type="button" class="btn btn-outline-secondary">Refresh dates</button></div>
 </form></section>

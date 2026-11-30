@@ -140,13 +140,13 @@ verification, service isolation and activation require subsequent implementation
 - Archive Data lists valid `YYYY-MM-DD` subdirectories from the configured video
   root (`/data/video` by default), with a checkbox before each date. Files,
   symlinks and invalid calendar dates are excluded. Refresh dates reloads the
-  list while preserving available selections. The recorder uses UTC directory
-  dates, so the browser submits a separate UTC day interval for each selected
-  checkbox; gaps between selected dates are not included. The button previews
+  list while preserving available selections. The recorder uses `fpConf.timezone` for directory
+  dates, so the browser submits a separate day interval in that timezone for each
+  selected checkbox; gaps between selected dates are not included. The button previews
   the selected dates, not an archive creation operation. The API still accepts
   explicit local date ranges for existing clients; timezone-aware calendar
   arithmetic handles 23/25-hour DST days. UTC boundaries appear in results.
-- Media selection prefers indexed server-epoch GOP bounds; stream PTS and UTC
+- Media selection prefers indexed server-epoch GOP bounds; stream PTS and
   directory names do not establish tournament membership. Selected boundary files
   retain all GOPs and report out-of-range dependencies. Unrelated media is not
   included merely because its session spans the dates. Missing/incomplete bounds

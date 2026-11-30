@@ -36,6 +36,7 @@
 </main>
 <script src="vendor/jquery/3.7.1/jquery.min.js"></script>
 <script src="vendor/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
+<script src="vendor/bootstrap/plugins/bootstrap-show-toast.js"></script>
 <script src="vendor/chart.js/4.4.4/chart.umd.min.js"></script>
 <script src="js/dashboard.js"></script>
 </body>

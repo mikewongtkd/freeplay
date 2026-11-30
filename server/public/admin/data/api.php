@@ -61,8 +61,8 @@ try {
             }
             $params['dates'] = array_values(array_unique($params['dates']));
             sort($params['dates'], SORT_STRING);
-            // Recorder directory dates use UTC. Keep gaps between selected dates excluded.
-            $params['intervals'] = array_map(static fn($date) => management_interval($date, $date, 'UTC'), $params['dates']);
+            // Recorder directory dates use the configured timezone. Keep gaps excluded.
+            $params['intervals'] = array_map(static fn($date) => management_interval($date, $date, $conf['timezone']), $params['dates']);
         } else {
             $params['interval'] = management_interval((string) ($body['startDate'] ?? ''), (string) ($body['endDate'] ?? ''), (string) ($body['timezone'] ?? 'America/Los_Angeles'));
         }

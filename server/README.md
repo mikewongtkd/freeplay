@@ -48,3 +48,19 @@ If `src/config.json` is missing at startup, the Node server copies `src/config-d
 The schema is applied idempotently. Startup adds missing protocol-era columns to the original prototype database without deleting data. Back up `data/freeplay.sqlite` before a production upgrade.
 
 Recordings are placed under `data/video/YYYY-MM-DD/ringNN/camN/`. No decoding, transcoding, or permanent ffmpeg process is used.
+
+### Ingestion timezone
+
+Set `fpConf.timezone` in `src/config.json` to an IANA timezone, for example
+`America/Los_Angeles`. If omitted, ingestion uses the value in
+`src/config-default.json` (currently `America/Los_Angeles`). Invalid timezone
+values fail startup before recording begins. Restart ingestion after changing it.
+
+Server-generated ingestion timestamps are ISO 8601 strings with the applicable
+UTC offset, including DST. Video paths use local `YYYY-MM-DD/ringNN/camN/HH-MM-SS.mp4`
+values in that timezone; repeated local times use the existing numeric collision
+suffix. Epoch microseconds, stream PTS and replay timing remain unchanged. Existing
+records and video folders are not rewritten or renamed. Older folders retain
+the timezone used when recorded; folder dates alone cannot establish membership
+when the configured timezone has changed. Archive Data labels and previews use
+the current configured timezone and timezone-aware day boundaries.

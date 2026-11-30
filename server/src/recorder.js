@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const {createClock} = require('./timezone');
 
 function u8(...v){ return Buffer.from(v); }
 function u16(v){ const b=Buffer.alloc(2); b.writeUInt16BE(v); return b; }
@@ -82,13 +83,13 @@ function fragment(gop, fragmentSequence) {
 }
 
 class FragmentedMp4Recorder {
-  constructor(options) { Object.assign(this,options); this.fd=null; this.file=null; this.fileId=null; this.startedEpochUs=null; this.fragmentSequence=1; this.offset=0; }
+  constructor(options) { Object.assign(this,options); this.clock=options.clock || createClock(options.timezone || 'UTC'); this.fd=null; this.file=null; this.fileId=null; this.startedEpochUs=null; this.fragmentSequence=1; this.offset=0; }
   open(gop) {
     if(!this.codecConfig) throw new Error('codec configuration is unavailable');
-    const d=new Date(Number(gop.startServerEpochUs/1000n));
-    const dir=path.join(this.videoDir,d.toISOString().slice(0,10),`ring${String(this.hello.ring).padStart(2,'0')}`,`cam${this.hello.camera}`);
+    const d=this.clock.parts(Number(gop.startServerEpochUs/1000n));
+    const dir=path.join(this.videoDir,d.date,`ring${String(this.hello.ring).padStart(2,'0')}`,`cam${this.hello.camera}`);
     fs.mkdirSync(dir,{recursive:true});
-    const base=d.toISOString().slice(11,19).replace(/:/g,'-'); let file=path.join(dir,`${base}.mp4`), n=1;
+    const base=d.time.replace(/:/g,'-'); let file=path.join(dir,`${base}.mp4`), n=1;
     while(fs.existsSync(file)) file=path.join(dir,`${base}-${n++}.mp4`);
     this.fd=fs.openSync(file,'wx'); this.file=file; this.startedEpochUs=gop.startServerEpochUs;
     const init=initSegment(this.hello.width,this.hello.height,this.codecConfig.avcC); fs.writeSync(this.fd,init); this.offset=init.length;

@@ -11,6 +11,10 @@ function management_config(): array
         if (!is_array($config['fpConf'] ?? null)) throw new RuntimeException('Invalid fpConf configuration.');
         $conf = $config['fpConf'];
         $conf['_configDir'] = dirname(realpath($path));
+        $defaultsPath = $conf['_configDir'] . '/config-default.json';
+        $defaults = is_file($defaultsPath) ? json_decode((string) file_get_contents($defaultsPath), true, 512, JSON_THROW_ON_ERROR) : [];
+        $conf['timezone'] ??= $defaults['fpConf']['timezone'] ?? 'America/Los_Angeles';
+        if (!is_string($conf['timezone']) || !in_array($conf['timezone'], DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true)) throw new RuntimeException('Invalid fpConf.timezone.');
         if (isset($conf['adminPass']) && !is_string($conf['adminPass'])) throw new RuntimeException('adminPass must be a password_hash string or blank.');
         $hash = $conf['adminPass'] ?? '';
         if ($hash !== '' && (password_get_info($hash)['algoName'] ?? 'unknown') === 'unknown') {
@@ -101,7 +105,7 @@ function management_video_dates(array $conf): array
         if ($date && $date->format('Y-m-d') === $name) $dates[] = $name;
     }
     sort($dates, SORT_STRING);
-    return ['root' => $root, 'dates' => $dates];
+    return ['root' => $root, 'dates' => $dates, 'timezone' => $conf['timezone'] ?? 'America/Los_Angeles'];
 }
 
 function management_interval(string $start, string $end, string $zone): array

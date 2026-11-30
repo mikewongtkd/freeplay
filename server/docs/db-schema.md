@@ -1,5 +1,9 @@
 # FreePlay Database Schema
 
+Ingestion now writes server-generated timestamp strings using `fpConf.timezone`
+with an explicit ISO 8601 UTC offset. Epoch microseconds and stream PTS remain
+unchanged. Existing timestamps and SQLite/PHP defaults are not rewritten.
+
 Match identity: `ivr_matches.id` remains an autoincremented INTEGER. The global
 unique constraint is now `(match_number, round_number)`; match numbers are
 nonempty text strings and rounds are non-null positive integers. Saves

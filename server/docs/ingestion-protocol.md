@@ -89,11 +89,16 @@ The codec tracker accepts SPS/PPS from configuration buffers and in-band paramet
 
 Each stream has a completed-GOP cache, bounded by both age and bytes: defaults 60 seconds and 67,108,864 bytes. Pruning compares GOP end times against the newest cached end time and runs on additions. This is a retention bound on completed cached GOPs, not an independent bound on the accumulating current GOP or all process memory.
 
-The recorder remuxes encoded samples without decoding/transcoding during ingest. It writes initialization boxes and `moof`/`mdat` fragments synchronously. File rotation occurs at a GOP boundary when the incoming GOP start reaches the configured duration (default 60 seconds). Codec changes and disconnect also close files. Paths use UTC:
+The recorder remuxes encoded samples without decoding/transcoding during ingest. It writes initialization boxes and `moof`/`mdat` fragments synchronously. File rotation occurs at a GOP boundary when the incoming GOP start reaches the configured duration (default 60 seconds). Codec changes and disconnect also close files. Paths use `fpConf.timezone` from `config.json` (falling back to `config-default.json`):
 
 ```text
 <video directory>/YYYY-MM-DD/ring06/cam2/HH-MM-SS.mp4
 ```
+
+Server-generated timestamp strings include the configured local UTC offset and
+follow DST. Epoch microseconds and stream PTS are unchanged. Repeated local times
+use numeric filename suffixes; existing files and timestamps are not renamed or
+rewritten.
 
 Existing names get a numeric suffix. SQLite stores file references and fragment byte offsets/lengths, server epoch GOP boundaries, decimal-string PTS, sequence ranges, completeness, and gap estimates. Configuration is stored in `codec_configurations` by session/version. Consult `deploy/db/schema.sql` for exact tables/constraints; the old suggested table definitions are not the deployed schema.
 

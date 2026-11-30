@@ -13,6 +13,7 @@ $(() => {
     return $.getJSON('api.php',{action:'video-dates'}).done(result => {
       const list = $('#archive-dates').empty();
       $('#archive-video-root').text(result.data.root);
+      $('#archive-timezone').text(result.data.timezone);
       if (!result.data.dates.length) list.text('No recording date directories found.');
       for (const day of result.data.dates) {
         const id = `archive-date-${day}`;

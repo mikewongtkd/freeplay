@@ -2,6 +2,7 @@
   "fpConf": {
     "root": "..",
     "adminPass": "",
+    "timezone": "America/Los_Angeles",
     "dataDir": "/data",
     "schemaPath": "share/freeplay/db/schema.sql",
     "db": "/data/freeplay.sqlite",
