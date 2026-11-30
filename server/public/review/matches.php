@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/includes/api-common.php';
+require_once __DIR__ . '/includes/report-time.php';
 
 $config = require __DIR__ . '/config/prototype.php';
 $pageTitle = 'Matches · ' . $config['name'];
@@ -26,6 +27,7 @@ if ($ringParameterPresent) {
 $headerContext = $ring === null ? 'All rings' : 'Ring ' . $ring;
 
 try {
+    ivr_report_timezone();
     $db = ivr_db();
     $tournament = $db->query(<<<'SQL'
         SELECT *
@@ -62,14 +64,17 @@ try {
         $matches = $statement->fetchAll();
     }
 } catch (Throwable $error) {
-    $databaseError = 'The match database could not be loaded. Please check the server log and try again.';
+    error_log('FreePlay match report: ' . $error->getMessage());
+    $databaseError = 'The match database or server timezone configuration could not be loaded. Please check the server log and try again.';
 }
 
-function ivr_match_time(?int $epochUs): string
+function ivr_match_time(?int $epochUs, bool $isFirstRound = false): string
 {
-    if ($epochUs === null || $epochUs === '') return '—';
-    $seconds = (int) $epochUs / 1000000;
-    return gmdate('Y-m-d H:i:s', (int) $seconds) . ' UTC';
+    if( $isFirstRound ) {
+      return ivr_report_date($epochUs) . ' ' . ivr_report_timestamp($epochUs);
+    } else {
+      return ivr_report_timestamp($epochUs);
+    }
 }
 
 function ivr_status_class(string $status): string
@@ -133,7 +138,7 @@ require __DIR__ . '/includes/header.php';
               <td><div><?= htmlspecialchars((string) ($match['chung_name'] ?: '—'), ENT_QUOTES, 'UTF-8') ?></div><small class="text-secondary"><?= htmlspecialchars((string) ($match['chung_team'] ?: ''), ENT_QUOTES, 'UTF-8') ?></small></td>
               <td><div><?= htmlspecialchars((string) ($match['hong_name'] ?: '—'), ENT_QUOTES, 'UTF-8') ?></div><small class="text-secondary"><?= htmlspecialchars((string) ($match['hong_team'] ?: ''), ENT_QUOTES, 'UTF-8') ?></small></td>
               <td><span class="badge <?= ivr_status_class((string) $match['status']) ?>"><?= htmlspecialchars(ucfirst((string) $match['status']), ENT_QUOTES, 'UTF-8') ?></span></td>
-              <td class="small"><div><span class="text-secondary">Start:</span> <?= ivr_match_time($match['recording_start_epoch_us']) ?></div><div><span class="text-secondary">End:</span> <?= ivr_match_time($match['ended_at_epoch_us']) ?></div></td>
+              <td class="small"><div><span class="text-secondary">Start:</span> <?= ivr_match_time($match['recording_start_epoch_us'], $round == 1) ?></div><div><span class="text-secondary">End:</span> <?= ivr_match_time($match['ended_at_epoch_us']) ?></div></td>
               <td class="text-end d-print-none"><div class="d-flex justify-content-end gap-2">
                 <button class="btn btn-sm btn-outline-secondary text-nowrap" type="button" data-bs-toggle="modal" data-bs-target="#matchModal" data-match-number="<?= htmlspecialchars((string) $match['match_number'], ENT_QUOTES, 'UTF-8') ?>" data-match-round="<?= $round ?>" data-match-ring="<?= (int) $match['ring_number'] ?>"><i class="fa-solid fa-pen-to-square"></i> Edit Match</button>
                 <a class="btn btn-sm btn-outline-primary text-nowrap" href="<?= htmlspecialchars($reviewUrl, ENT_QUOTES, 'UTF-8') ?>"><i class="fa-solid fa-video"></i> Open IVR</a></div></td>

@@ -9,7 +9,7 @@ function ivr_mock_match(int $ring): array
     return [
         'ring' => $ring,
         'match' => [
-            'number' => '101',
+            'number' => (string) $ring . '01',
             'division' => '',
             'stage' => 'Final',
             'round' => 2,

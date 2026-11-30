@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/includes/api-common.php';
+require_once __DIR__ . '/includes/report-time.php';
 
 $config = require __DIR__ . '/config/prototype.php';
 $pageTitle = 'Review Report · ' . $config['name'];
@@ -31,6 +32,7 @@ if ($matchNumber !== '') $contextParts[] = 'Match ' . $matchNumber;
 $headerContext = $contextParts === [] ? 'All reviews' : implode(' · ', $contextParts);
 
 try {
+    ivr_report_timezone();
     $db = ivr_db();
     $tournament = $db->query(<<<'SQL'
         SELECT *
@@ -74,13 +76,13 @@ try {
         $reviews = $statement->fetchAll();
     }
 } catch (Throwable $error) {
-    $databaseError = 'The review database could not be loaded. Please check the server log and try again.';
+    error_log('FreePlay review report: ' . $error->getMessage());
+    $databaseError = 'The review database or server timezone configuration could not be loaded. Please check the server log and try again.';
 }
 
 function ivr_report_time(mixed $epochUs): string
 {
-    if ($epochUs === null || $epochUs === '') return '—';
-    return gmdate('Y-m-d H:i:s', (int) ((int) $epochUs / 1000000)) . ' UTC';
+    return ivr_report_timestamp($epochUs);
 }
 
 function ivr_report_status_class(string $status): string
