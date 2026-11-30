@@ -227,16 +227,6 @@
 </div>
 <?php endif; ?>
 
-<div class="offcanvas offcanvas-end" tabindex="-1" id="developerPanel" aria-labelledby="developerTitle">
-  <div class="offcanvas-header"><div><h2 class="offcanvas-title fs-5" id="developerTitle">Prototype scenarios</h2><div class="small text-secondary">Mock data and workflow controls</div></div><button class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button></div>
-  <div class="offcanvas-body">
-    <div id="scenarioList" class="d-grid gap-2"></div>
-    <hr>
-    <button class="btn btn-outline-danger w-100" data-action="reset-prototype"><i class="fa-solid fa-rotate-left"></i> Reset prototype session</button>
-    <div class="alert alert-info mt-3 small mb-0"><strong>Prototype only.</strong> Video, playback, PSSEL data, server timestamps, persistence, and result APIs are simulated. No adjudication is automated.</div>
-  </div>
-</div>
-
 <div class="modal fade" id="advanceRoundModal" tabindex="-1" aria-labelledby="advanceRoundTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered"><form id="advanceRoundForm" class="modal-content">
     <div class="modal-header"><h2 class="modal-title fs-5" id="advanceRoundTitle">Advance to the Next Round?</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cancel"></button></div>

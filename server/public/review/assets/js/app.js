@@ -17,7 +17,6 @@ import { playbackController, requestPlaybackLimit } from "./playback-controller.
 import { cameraController } from "./camera-controller.js";
 import { timelineController } from "./timeline-controller.js";
 import { psselController } from "./pssel-controller.js";
-import { scenarioController } from "./scenario-controller.js";
 import { installKeyboard } from "./keyboard-controller.js";
 import { serverClock } from "./server-clock.js";
 import { notificationController } from "./notification-controller.js";
@@ -648,16 +647,6 @@ function renderStatus() {
   $("#statusStrip").html(pieces.join("")).toggleClass("empty", !pieces.length);
 }
 
-function renderScenarios() {
-  $("#scenarioList").html(
-    state.scenarios
-      .map(
-        (item) =>
-          `<button class="btn btn-outline-primary text-start scenario-button" data-action="load-scenario" data-scenario="${item.id}"><strong>${item.id} · ${item.name}</strong><span>${item.summary}</span></button>`,
-      )
-      .join(""),
-  );
-}
 function updateTimeSensitiveValues() {
   updateHeaderClock();
   updateLiveStatus();
@@ -674,7 +663,6 @@ function renderInitial() {
   updateScvTransform();
   renderReview();
   renderStatus();
-  renderScenarios();
   timelineController.initialize();
   updateTimeSensitiveValues();
 }
@@ -1099,17 +1087,7 @@ async function dispatch(action, element) {
         );
       break;
     }
-    case "load-scenario":
-      await scenarioController.load(element.dataset.scenario);
-      bootstrap.Offcanvas.getInstance(
-        document.getElementById("developerPanel"),
-      )?.hide();
-      toast(`Scenario ${element.dataset.scenario} loaded.`);
-      break;
-    case "reset-prototype":
-      await scenarioController.reset();
-      toast("Prototype session reset.");
-      break;
+
   }
 }
 
@@ -1135,7 +1113,6 @@ async function bootstrapApp() {
     state.liveEdge = model.timeline.liveEdge;
     state.playbackCursor = model.timeline.liveEdge;
     state.psselEvents = data.psselEvents;
-    state.scenarios = data.scenarios;
     replaceReviews(
       data.reviews,
       data.workflow?.activeReviewId || data.workflow?.selectedReviewId,

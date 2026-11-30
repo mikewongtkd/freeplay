@@ -1,6 +1,6 @@
 <?php
 $config = $config ?? require dirname(__DIR__) . '/config/prototype.php';
-$pageTitle = $pageTitle ?? $config['name'] . ' · Prototype';
+$pageTitle = $pageTitle ?? $config['name'];
 $bodyClass = $bodyClass ?? 'ivr-body';
 $headerMode = $headerMode ?? 'review';
 ?>
@@ -59,7 +59,6 @@ $headerMode = $headerMode ?? 'review';
         <li><button class="dropdown-item" data-bs-toggle="modal" data-bs-target="#shortcutsModal">Keyboard Shortcuts</button></li>
       </ul>
     </div>
-    <button class="btn btn-sm btn-header" type="button" data-bs-toggle="offcanvas" data-bs-target="#developerPanel" aria-label="Open prototype settings"><i class="fa-solid fa-gear"></i></button>
   <?php endif; ?>
   </div>
 </header>
