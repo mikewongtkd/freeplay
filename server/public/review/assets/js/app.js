@@ -11,6 +11,7 @@ import {
   activeReview,
   notify,
   syncSelectedReview,
+  orphanAur,
 } from "./state.js";
 import { mockServer } from "./mock-server.js";
 import { reviewController } from "./review-controller.js";
@@ -182,6 +183,7 @@ function toast(message, tone = "primary") {
 }
 
 let aurConfirmationPending = false;
+let aurPlacementPending = false;
 function confirmAurReplacement(review, replacementTime) {
   if (aurConfirmationPending) return Promise.resolve(false);
   const element = document.getElementById("replaceAurModal"),
@@ -947,16 +949,16 @@ async function dispatch(action, element) {
       playbackController.setRate(Number(element.dataset.rate));
       break;
     case "mark-aur": {
-      const review = activeReview() || selectedReview(),
-        replacementTime = state.playbackCursor;
-      if (
-        review?.aur != null &&
-        !(await confirmAurReplacement(review, replacementTime))
-      )
-        break;
-      await reviewController.markAUR(replacementTime);
-      if (!selectedReview()?.rst)
-        toast("Start a formal review before marking AUR.", "warning");
+      if (aurPlacementPending) break;
+      aurPlacementPending = true;
+      try {
+        const review = activeReview() || selectedReview(),
+          existing = review || orphanAur(), replacementTime = state.playbackCursor;
+        if (existing?.aur != null && !(await confirmAurReplacement(existing, replacementTime))) break;
+        await reviewController.markAUR(replacementTime);
+        if (!review) toast("AUR marked in preparation for a review. A Review Marker must be placed for this AUR.", "warning");
+        else if (!["active", "completed"].includes(review.status)) toast("Start a formal review before marking AUR.", "warning");
+      } finally { aurPlacementPending = false; }
       break;
     }
     case "jump-aur":
@@ -1059,6 +1061,7 @@ async function bootstrapApp() {
     serverClock.anchor(model.timeline.liveEdge, "bootstrap");
     state.ring = model.ring;
     state.match = model.match;
+    state.orphanAurs = data.orphanAurs || [];
     state.round = model.match.round;
     state.roundPhase = matchRoundPhase(model.match);
     state.playbackState = state.roundPhase === "running" ? "live" : "paused";
@@ -1068,6 +1071,7 @@ async function bootstrapApp() {
       start: model.timeline.start,
       end: model.timeline.end,
     };
+    if (orphanAur()) state.timelineRange.start = Math.min(state.timelineRange.start, orphanAur().aur);
     state.timelineFixedEnd = state.roundPhase !== "running" || Number.isFinite(model.timeline.recordingEnd);
     state.timelineStartSource = model.timeline.startSource;
     state.liveEdge = model.timeline.liveEdge;
@@ -1131,6 +1135,14 @@ async function bootstrapApp() {
       async function (event) {
         event.stopPropagation();
         try {
+          if (this.dataset.orphanAur) {
+            const orphan = orphanAur();
+            if (orphan && !state.activeReviewId) {
+              await reviewController.deselect();
+              playbackController.seekTo(orphan.aur);
+            }
+            return;
+          }
           await reviewController.selectReview(
             this.dataset.reviewId,
             this.classList.contains("aur-mark") ? Number(this.dataset.time) : undefined,
@@ -1284,11 +1296,13 @@ function selectMatchChoice(number, round, options = {}) {
       if (state.currentRequest || state.selectedReviewId) await reviewController.deselect();
       state.match = response.data.match;
       state.round = state.match.round;
+      syncSelectedReview();
       state.roundPhase = matchRoundPhase(state.match);
       const running = state.roundPhase === "running";
       if (!options.keepTimeline || running) {
         const end = state.match.recordingEnd ?? serverClock.now();
         state.timelineRange.start = response.data.start ?? end;
+        if (orphanAur()) state.timelineRange.start = Math.min(state.timelineRange.start, orphanAur().aur);
         state.timelineRange.end = Math.max(state.timelineRange.start,end);
         state.timelineFixedEnd = !running;
         state.liveEdge = state.timelineRange.end;

@@ -17,6 +17,7 @@ export const state = {
   pendingRequests: [],
   reviewHistory: [],
   aur: null,
+  orphanAurs: [],
   rst: null,
   reviewClockSeconds: 0,
   reviewStatus: "monitoring",
@@ -102,10 +103,14 @@ export function replaceReviews(
 }
 export function syncSelectedReview() {
   const review = selectedReview();
-  state.aur = review?.aur ?? null;
+  state.aur = review ? review.aur ?? null : orphanAur()?.aur ?? null;
   state.rst = review?.rst ?? null;
   state.reviewResult = review?.result ?? null;
   state.reviewStatus = review?.status || "monitoring";
+}
+
+export function orphanAur() {
+  return state.orphanAurs.find(item => item.matchNumber === String(state.match?.number ?? "") && Number(item.round) === Number(state.match?.round ?? state.round));
 }
 
 export function matchReviews() {

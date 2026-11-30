@@ -27,8 +27,8 @@ test('inline selection applies the persisted row, notifies creation, and blocks 
   const context={state,matchChoice,matchRoundPhase,roundActionPending:false,Promise,Number,Error,
     $:selector=>({val(value){if(arguments.length){values.set(selector,value);return this;}return values.get(selector);},attr(){return this;},removeAttr(){return this;},prop(){return this;},hasClass(){return false;}}),
     mockServer:{saveMatch:async payload=>{calls.push(payload);return {data:{created:true,start:null,match:{id:2,number:payload.matchNumber,round:payload.round,division:payload.division,ring:12}}};}},
-    toast:(message,tone)=>toasts.push({message,tone}),selectedReview:()=>null,
-    reviewController:{deselect:async()=>{}},serverClock:{now:()=>100},
+    toast:(message,tone)=>toasts.push({message,tone}),selectedReview:()=>null,orphanAur:()=>null,
+    reviewController:{deselect:async()=>{}},syncSelectedReview:()=>{},serverClock:{now:()=>100},
     renderReview:()=>{},renderHeaderStructure:()=>{},renderRoundControls:()=>{},
     timelineController:{renderTracks:()=>{},renderAnnotations:()=>{}},playbackController:{goLive:()=>{media.live++;},pause:()=>{media.paused++;}},fillMatchForm:()=>{},
   };

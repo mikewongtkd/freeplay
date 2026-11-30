@@ -6,6 +6,7 @@ import {
   activeReview,
   queuedReview,
   matchReviews,
+  orphanAur,
 } from "./state.js";
 import { mockServer } from "./mock-server.js";
 import { playbackController } from "./playback-controller.js";
@@ -14,6 +15,7 @@ import { serverClock } from "./server-clock.js";
 const requestPrerollSeconds = 10;
 
 function useResponse(response, selectedId) {
+  if (response.data.orphanAurs) state.orphanAurs = response.data.orphanAurs;
   const serverTime = response.data.serverTime;
   if (serverTime?.epochSeconds != null)
     serverClock.anchor(serverTime.epochSeconds, "review-response");
@@ -130,7 +132,17 @@ export const reviewController = {
   },
   async markAUR(time = state.playbackCursor) {
     const review = activeReview() || selectedReview();
-    if (!review || !["active", "completed"].includes(review.status)) return;
+    if (!review) {
+      return execute(async () => {
+        const existing = orphanAur();
+        const response = await mockServer.review("mark-orphan-aur", {ring:state.ring,matchNumber:state.match?.number,
+          round:state.match?.round ?? state.round,time:Number(time),replace:!!existing,expectedVersion:existing?.version});
+        useResponse(response);
+        notify("review-updated");
+        return orphanAur();
+      });
+    }
+    if (!["active", "completed"].includes(review.status)) return;
     return execute(async () => {
       const result = useResponse(
         await mockServer.markAur({
@@ -233,14 +245,14 @@ export const reviewController = {
     if (target) return this.selectReview(target.id, undefined, true);
   },
   jumpAur() {
-    const review = selectedReview();
+    const review = selectedReview() || orphanAur();
     if (review?.aur != null) playbackController.seekTo(review.aur);
   },
 };
 
 function syncDisplayedReview() {
   const review = selectedReview();
-  state.aur = review?.aur ?? null;
+  state.aur = review ? review.aur ?? null : orphanAur()?.aur ?? null;
   state.rst = review?.rst ?? null;
   state.reviewStatus = review?.status || "monitoring";
   state.reviewResult = review?.result ?? null;

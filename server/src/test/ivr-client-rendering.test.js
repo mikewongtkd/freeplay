@@ -98,7 +98,7 @@ test('replacing an AUR requires keyboard-accessible confirmation', () => {
   const app = read('assets/js/app.js');
   const keyboard = read('assets/js/keyboard-controller.js');
   const modals = read('includes/modals.php');
-  assert.match(app, /review\?\.aur != null &&\s+!\(await confirmAurReplacement/);
+  assert.match(app, /existing\?\.aur != null && !\(await confirmAurReplacement/);
   assert.match(app, /event\.key !== "Enter"/);
   assert.match(app, /hidden\.bs\.modal/);
   assert.match(keyboard, /data-action="mark-aur"/);

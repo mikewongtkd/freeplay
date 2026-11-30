@@ -48,7 +48,31 @@ The Review Queue lists all request statuses, including Pending, Selected, Active
 3. Position the common playback cursor on the action being reviewed.
 4. Click **Mark AUR**, or press **A**. The cursor timestamp becomes AUR for the active review, or otherwise for the selected completed review.
 
-AUR can be marked only for an **Active** or **Completed** formal review. A pending or selected unfinished request must first be started; a request resolved without review cannot receive an AUR through this operation.
+An AUR attached to an existing request can be marked for an **Active** or
+**Completed** formal review. A pending or selected unfinished request must first
+be started; a request resolved without review cannot receive an AUR through this
+operation.
+
+### Proactive marking: an orphaned AUR
+
+When no review is selected or active, **Mark AUR** (**A**) can save an
+**orphaned AUR** without a Review Marker. This supports proactive use: the operator
+anticipates a review and marks the action of interest before receiving the review
+request. A caution toast states that a **Review Marker must be placed for the
+given AUR**. The timeline labels the marker **AUR · RM required**, without a
+connector to an RM. **Back to AUR** (**B**) also works for this pending marker.
+
+There can be at most one orphaned AUR per match number and round in the
+current review session, even if accessed through another ring. Attempting to mark another uses the existing Move/Replace
+AUR confirmation dialog (Enter confirms; Esc cancels). It moves the pending AUR
+and retains replacement history instead of creating another marker. The server
+rejects unconfirmed replacements and stale versions from another tab.
+
+Creating the next review request for the same match and round creates its RM and
+automatically attaches the pending AUR, preserving history and removing it from
+the orphan list. A request for another match or round does not consume it.
+Orphaned markers survive page reloads while the PHP review session survives;
+they have the same later-date/session-recovery limitations as review requests.
 
 If AUR already exists, the UI asks for confirmation before replacing it. The server retains the old AUR and its replacement timestamp in AUR history. A completed review's AUR can be replaced without restarting its response clock. No review-window validation or outside-window warning is applied.
 

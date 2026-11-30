@@ -14,7 +14,9 @@ function &ivr_find_review(array &$reviews, string $id): array
 
 function ivr_review_response(array $reviews, ?array $review = null, ?array $serverTime = null): void
 {
-    $data = ['reviews' => array_values($reviews), 'workflow' => ivr_review_workflow($reviews)];
+    global $ring;
+    $data = ['reviews' => array_values($reviews), 'workflow' => ivr_review_workflow($reviews),
+        'orphanAurs' => array_values($_SESSION['ivr_orphan_aurs'] ?? [])];
     if ($review !== null) $data['review'] = $review;
     if ($serverTime !== null) $data['serverTime'] = $serverTime;
     ivr_json(['ok' => true, 'data' => $data]);
@@ -47,7 +49,30 @@ $reviews =& ivr_ring_reviews($ring);
 if ($action === 'reset') {
     $reviews = [];
     unset($_SESSION['ivr_review_sequences'][$ring]);
+    foreach ($_SESSION['ivr_orphan_aurs'] ?? [] as $key => $orphan) {
+        if (($orphan['ring'] ?? null) === $ring) unset($_SESSION['ivr_orphan_aurs'][$key]);
+    }
     ivr_review_response($reviews);
+}
+
+if ($action === 'mark-orphan-aur') {
+    $number = trim((string) ($body['matchNumber'] ?? ''));
+    $round = filter_var($body['round'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $time = filter_var($body['time'] ?? null, FILTER_VALIDATE_FLOAT);
+    if ($number === '' || $round === false || $time === false || !is_finite($time) || $time <= 0) {
+        ivr_json(['ok' => false, 'error' => ['code' => 'invalid_orphan_aur', 'message' => 'Match, round and a valid AUR time are required.']], 400);
+    }
+    $key = json_encode([$number, $round], JSON_THROW_ON_ERROR);
+    $existing = $_SESSION['ivr_orphan_aurs'][$key] ?? null;
+    if ($existing !== null && (empty($body['replace']) || ($body['expectedVersion'] ?? null) !== $existing['version'])) {
+        ivr_json(['ok' => false, 'error' => ['code' => 'orphan_aur_exists', 'message' => 'An orphaned AUR already exists. Refresh and confirm moving the existing AUR.']], 409);
+    }
+    $now = ivr_now();
+    $history = $existing['aurHistory'] ?? [];
+    if ($existing !== null) $history[] = ['aur' => $existing['aur'], 'replacedAt' => $now['epochSeconds'], 'replacedAtEpochUs' => $now['epochUs']];
+    $_SESSION['ivr_orphan_aurs'][$key] = ['ring' => $ring, 'matchNumber' => $number, 'round' => $round, 'aur' => $time,
+        'aurHistory' => $history, 'version' => ($existing['version'] ?? 0) + 1, 'updatedAt' => $now['iso']];
+    ivr_review_response($reviews, null, $now);
 }
 
 if ($action === 'create-request') {
@@ -86,6 +111,13 @@ if ($action === 'create-request') {
         foreach ($reviews as &$item) if (($item['status'] ?? '') === 'selected') $item['status'] = 'pending';
         unset($item);
         ivr_activate_review($review, $now);
+    }
+    $orphanKey = json_encode([$review['matchNumber'], $review['round']], JSON_THROW_ON_ERROR);
+    $orphan = $_SESSION['ivr_orphan_aurs'][$orphanKey] ?? null;
+    if ($orphan !== null) {
+        $review['aur'] = $orphan['aur'];
+        $review['aurHistory'] = $orphan['aurHistory'];
+        unset($_SESSION['ivr_orphan_aurs'][$orphanKey]);
     }
     $reviews[] = $review;
     ivr_review_response($reviews, $review, $now);

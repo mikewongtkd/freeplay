@@ -36,6 +36,7 @@ export const mockServer = {
       scenarios: match.scenarios,
       psselEvents: pssel.data.events,
       reviews: reviews.data.reviews,
+      orphanAurs: reviews.data.orphanAurs || [],
       workflow: reviews.data.workflow,
     };
   },
