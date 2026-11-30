@@ -15,11 +15,9 @@
       <?php endfor; ?>
     </div>
     <div class="mcv-controls-row">
-      <div class="mcv-review-column">
-        <?php require __DIR__ . '/review-panel.php'; ?>
-      </div>
-      <?php require __DIR__ . '/review-decisions.php'; ?>
+      <?php require __DIR__ . '/match-information.php'; ?>
       <?php require __DIR__ . '/review-queue.php'; ?>
+      <?php require __DIR__ . '/review-decisions.php'; ?>
     </div>
   </div>
 </section>

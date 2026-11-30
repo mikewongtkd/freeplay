@@ -3,6 +3,9 @@ import { state, notify } from "./state.js";
 export const roundController = {
   started(start) {
     state.roundPhase = "running";
+    state.match.status = "active";
+    state.match.recordingStart = start;
+    state.match.recordingEnd = null;
     state.round = Number(state.match.round);
     state.timelineFixedEnd = false;
     state.liveEdge = start;
@@ -15,21 +18,15 @@ export const roundController = {
     notify("seek");
   },
   stop(now) {
-    if (state.roundPhase === "stopped" || state.roundPhase === "finished")
-      return state.roundPhase !== "finished";
+    if (state.roundPhase !== "running") return;
     state.timelineRange.end = Math.max(state.timelineRange.start, now);
     state.liveEdge = state.timelineRange.end;
     state.timelineFixedEnd = true;
     state.isPlaying = false;
     state.playbackState = "paused";
-    state.roundPhase = Number(state.match.round) >= 3 ? "finished" : "stopped";
+    state.roundPhase = "stopped";
+    state.match.status = "paused";
+    state.match.recordingEnd = state.timelineRange.end;
     notify("play-pause");
-    return state.roundPhase !== "finished";
-  },
-  advance() {
-    if (state.roundPhase !== "stopped" || Number(state.match.round) >= 3) return;
-    state.round = Number(state.match.round) + 1;
-    state.match.round = state.round;
-    state.roundPhase = "ready";
   },
 };

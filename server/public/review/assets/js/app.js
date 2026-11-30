@@ -1,3 +1,4 @@
+import { matchChoice, matchRoundPhase } from "./match-inputs.js";
 import { roundController } from "./round-controller.js";
 import { parseReason, requestReason, updateRequestReasons, updateRequestReasonDetails, fillAnnotationReasons, updateAnnotationReasonDetails, annotationReason } from "./request-reasons.js";
 import {
@@ -33,6 +34,7 @@ const resultLabels = {
 const originLabels = { coach: "Coach", referee: "Referee" };
 const issueTypeLabels = { standard: "Standard", technical: "Technical" };
 let animationFrame = null;
+let roundActionPending = false;
 let lastFrameMs = 0;
 let renderedPlaybackRate = null;
 let renderedPlaying = null;
@@ -168,12 +170,15 @@ function statusLabel(camera) {
       ? "GAP"
       : "UNAVAILABLE";
 }
+let toastSequence = 0;
 function toast(message, tone = "primary") {
-  const id = `toast-${Date.now()}`;
+  const id = `toast-${Date.now()}-${++toastSequence}`;
   $("#toastRegion").append(
-    `<div id="${id}" class="toast show border-${tone}" role="status"><div class="toast-body d-flex justify-content-between gap-3"><span>${$("<div>").text(message).html()}</span><button class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button></div></div>`,
+    `<div id="${id}" class="toast border-${tone}" role="status" aria-live="polite" aria-atomic="true"><div class="toast-body d-flex justify-content-between gap-3"><span>${$("<div>").text(message).html()}</span><button class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button></div></div>`,
   );
-  setTimeout(() => $(`#${id}`).remove(), 4500);
+  const element = document.getElementById(id);
+  element.addEventListener("hidden.bs.toast", () => element.remove(), {once:true});
+  bootstrap.Toast.getOrCreateInstance(element, {delay:4500}).show();
 }
 
 let aurConfirmationPending = false;
@@ -274,70 +279,6 @@ async function submitDecision(event) {
   }
 }
 
-let matchRoundStartConfirmationPending = false;
-function confirmMatchRoundStart() {
-  if (matchRoundStartConfirmationPending) return Promise.resolve(false);
-  const element = document.getElementById("startMatchRoundModal"),
-    form = document.getElementById("startMatchRoundForm");
-  if (!element || !form) return Promise.resolve(false);
-  matchRoundStartConfirmationPending = true;
-  setText("#startMatchRoundTime", formatTime(serverClock.now()));
-  const modal = bootstrap.Modal.getOrCreateInstance(element);
-  return new Promise((resolve) => {
-    let settled = false;
-    const cleanup = () => {
-      form.removeEventListener("submit", submit);
-      element.removeEventListener("hidden.bs.modal", hidden);
-    };
-    const finish = (accepted) => {
-      if (settled) return;
-      settled = true;
-      matchRoundStartConfirmationPending = false;
-      cleanup();
-      resolve(accepted);
-    };
-    const submit = (event) => {
-      event.preventDefault();
-      finish(true);
-      modal.hide();
-    };
-    const hidden = () => finish(false);
-    form.addEventListener("submit", submit);
-    element.addEventListener("hidden.bs.modal", hidden);
-    modal.show();
-  });
-}
-
-let roundAdvancePending = false;
-function confirmRoundAdvance() {
-  if (roundAdvancePending) return Promise.resolve(false);
-  roundAdvancePending = true;
-  const element = document.getElementById("advanceRoundModal");
-  const form = document.getElementById("advanceRoundForm");
-  const modal = bootstrap.Modal.getOrCreateInstance(element);
-  return new Promise(resolve => {
-    let settled = false;
-    const finish = accepted => {
-      if (settled) return;
-      settled = true;
-      roundAdvancePending = false;
-      form.removeEventListener("submit", submit);
-      element.removeEventListener("hidden.bs.modal", hidden);
-      element.removeEventListener("keydown", keydown);
-      resolve(accepted);
-    };
-    const submit = event => { event.preventDefault(); finish(true); modal.hide(); };
-    const hidden = () => finish(false);
-    const keydown = event => {
-      if (event.key === "Enter") { event.preventDefault(); form.requestSubmit(); }
-    };
-    form.addEventListener("submit", submit);
-    element.addEventListener("hidden.bs.modal", hidden);
-    element.addEventListener("keydown", keydown);
-    modal.show();
-  });
-}
-
 let deleteRequestConfirmationPending = false;
 function confirmRequestDeletion(review) {
   if (deleteRequestConfirmationPending) return Promise.resolve(false);
@@ -379,7 +320,7 @@ function confirmRequestDeletion(review) {
 
 function renderHeaderStructure() {
   setText("#headerRing", `Ring ${state.ring}`);
-  setText("#headerDivision", state.match?.division  || "Prototype match");
+  setText("#headerDivision", state.match?.division || (state.match?.number ? `Match ${state.match.number}` : "Match information"));
   setText("#headerStage", state.match?.stage || "");
 }
 
@@ -532,8 +473,9 @@ function renderReview() {
     has = !!review,
     active = review?.status === "active",
     final = ["completed", "resolved_without_review"].includes(review?.status);
-  $("#requestMatchNum").html( `Match ${state.match?.number} • Round ${state.match?.round}` );
-  $("#requestDivInfo").html( `<div class="row"><div class="col-6">${state.match?.chung?.name} (${state.match?.chung?.team})</div><div class="col-6">${state.match?.hong?.name} (${state.match?.hong?.team})</div></div>` );
+  $("#requestMatchNumber").val(state.match?.number || "");
+  $("#requestMatchRound").val(state.match?.round || 1);
+  $("#requestDivInfo").text([state.match?.division, state.match?.stage].filter(Boolean).join(" · "));
   $("#deleteButton")
     .toggleClass("d-none", !has || final)
     .prop("disabled", !has || final);
@@ -547,17 +489,29 @@ function renderReview() {
 function renderPendingQueue() {
   const locked = !!state.activeReviewId;
   const reviews = matchReviews();
-  const escape = value => $("<div>").text(String(value ?? "")).html();
-  $("#pendingReviewList").html(reviews.length ? reviews.map(review => {
-    const selected = review.id === state.currentRequest;
-    const status = selected && review.status === "pending" ? "selected" : review.status;
-    const label = status.replaceAll("_", " ");
-    return `<button class="btn btn-sm ${selected ? (review.side === "hong" ? "btn-hong" : "btn-primary") : "btn-outline-secondary"}" data-action="select-review" data-review-id="${escape(review.id)}" ${locked && review.id !== state.activeReviewId ? "disabled" : ""}><strong>${review.side === "chung" ? "Chung" : "Hong"}</strong> ${escape(reviewName(review))} <span class="badge text-bg-secondary">${escape(label)}</span><span>${escape(originLabels[review.origin])} · ${escape(issueTypeLabels[review.issueType])} · ${escape(review.reason || "Reason pending")}</span></button>`;
-  }).join("") : '<span class="empty-copy">No requests for this match and round</span>');
-  const i = reviews.findIndex(review => review.id === state.currentRequest);
-  $("#previousReviewButton").prop("disabled", locked || !(i >= 0 ? i > 0 : reviews.some(review => review.rm < state.playbackCursor)));
-  $("#nextReviewButton").prop("disabled", locked || !(i >= 0 ? i < reviews.length - 1 : reviews.some(review => review.rm > state.playbackCursor)));
-  $("#unselectReviewButton").prop("disabled", !state.currentRequest);
+  const escape = value => $("<div>").text(String(value ?? "")).html().replaceAll('"', "&quot;");
+  const label = review => {
+    const outcomes = {
+      accepted: ["success", "Accepted"],
+      rejected: ["danger", "Rejected"],
+      ivr_issue: ["warning", "Rejected, IVR issues"],
+    };
+    const status = review.id === state.currentRequest && review.status === "pending" ? "selected" : review.status;
+    const [color, text] = outcomes[review.result] || ["secondary", String(status || "pending").replaceAll("_", " ")];
+    return `<strong>${review.side === "chung" ? "Chung" : "Hong"} ${escape(reviewName(review))}</strong> <span class="badge text-bg-${color}">${escape(text)}</span>`;
+  };
+  const selected = reviews.find(review => review.id === state.currentRequest);
+  $("#reviewQueueToggle")
+    .html(selected ? label(selected) : "No Review Selected")
+    .toggleClass("text-primary", selected?.side === "chung")
+    .toggleClass("text-danger", selected?.side === "hong");
+  const noneSelected = !selected;
+  const none = `<li><button type="button" class="dropdown-item${noneSelected ? " active" : ""}" data-action="unselect-review"${noneSelected ? ' aria-current="true"' : ""}>No Review Selected</button></li>`;
+  $("#pendingReviewList").html(none + reviews.map(review => {
+    const chosen = review.id === state.currentRequest;
+    const sideColor = review.side === "chung" ? "primary" : "danger";
+    return `<li><button type="button" class="dropdown-item text-wrap text-${sideColor}${chosen ? ` bg-${sideColor}-subtle` : ""}" data-action="select-review" data-review-id="${escape(review.id)}"${chosen ? ' aria-current="true"' : ""} ${locked && review.id !== state.activeReviewId ? "disabled" : ""}>${label(review)}<span class="d-block small">${escape(originLabels[review.origin])} · ${escape(issueTypeLabels[review.issueType])} · ${escape(review.reason || "Reason pending")}</span></button></li>`;
+  }).join("") + (reviews.length ? "" : '<li><span class="dropdown-item-text small text-body-secondary">No requests for this match and round</span></li>'));
 }
 
 function updateReviewClock() {
@@ -601,8 +555,8 @@ function renderViews() {
 }
 
 function renderRoundControls() {
-  $("#startRoundButton").toggleClass("d-none", state.roundPhase !== "ready");
-  $("#stopRoundButton").toggleClass("d-none", !["running", "stopped"].includes(state.roundPhase));
+  $("#startRoundButton").toggleClass("d-none", !["ready", "stopped"].includes(state.roundPhase)).prop("disabled", roundActionPending);
+  $("#stopRoundButton").toggleClass("d-none", state.roundPhase !== "running").prop("disabled", roundActionPending);
 }
 
 function updatePlaybackValues() {
@@ -936,6 +890,10 @@ function clockPulse() {
 }
 
 async function dispatch(action, element) {
+  if (["create-request", "start-match-round"].includes(action)) {
+    await matchSelectionPromise;
+    await selectMatchChoice($("#requestMatchNumber").val(),$("#requestMatchRound").val(),{force:!state.match?.id});
+  }
   switch (action) {
     case "show-mcv":
       cameraController.showMCV();
@@ -976,12 +934,6 @@ async function dispatch(action, element) {
     case "unselect-review":
       await reviewController.deselect(true);
       break;
-    case "previous-review":
-      reviewController.previous();
-      break;
-    case "next-review":
-      reviewController.next();
-      break;
     case "seek":
       playbackController.seekRelative(Number(element.dataset.seconds));
       break;
@@ -1015,48 +967,53 @@ async function dispatch(action, element) {
       playbackController.goLive();
       break;
     case "start-match-round": {
-      if (!(await confirmMatchRoundStart())) break;
-      const start = serverClock.now();
-      const match = state.match;
-      const response = await mockServer.saveMatch({
-        matchId: match.id || "",
-        ring: state.ring,
-        start,
-        matchNumber: match.number,
-        round: match.round,
-        stage: match.stage || "",
-        division: match.division || "",
-        referee: match.referee || "",
-        reviewJury: match.reviewJury || "",
-        chungName: match.chung?.name || "",
-        chungTeam: match.chung?.team || "",
-        chungQuota: match.chung?.quota ?? 1,
-        hongName: match.hong?.name || "",
-        hongTeam: match.hong?.team || "",
-        hongQuota: match.hong?.quota ?? 1,
-      });
-      state.match = response.data.match;
-      roundController.started(start);
-      renderRoundControls();
-      renderHeaderStructure();
-      renderReview();
-      timelineController.renderTracks();
-      timelineController.renderAnnotations();
-      timelineController.renderPsselEvents();
-      updateTimeSensitiveValues();
-      toast("Round start recorded.", "success");
-      break;
-    }
-    case "stop-round": {
-      const needsConfirmation = roundController.stop(serverClock.now());
-      renderRoundControls();
-      updateTimeSensitiveValues();
-      if (needsConfirmation && await confirmRoundAdvance()) {
-        roundController.advance();
+      if (roundActionPending || state.roundPhase === "running") break;
+      roundActionPending = true; renderRoundControls();
+      try {
+        const start = serverClock.now();
+        const match = state.match;
+        const response = await mockServer.saveMatch({
+          action: "start",
+          matchId: match.id || "",
+          ring: state.ring,
+          start,
+          matchNumber: match.number,
+          round: match.round,
+          stage: match.stage || "",
+          division: match.division || "",
+          referee: match.referee || "",
+          reviewJury: match.reviewJury || "",
+          chungName: match.chung?.name || "",
+          chungTeam: match.chung?.team || "",
+          chungQuota: match.chung?.quota ?? 1,
+          hongName: match.hong?.name || "",
+          hongTeam: match.hong?.team || "",
+          hongQuota: match.hong?.quota ?? 1,
+        });
+        state.match = response.data.match;
+        roundController.started(start);
         renderRoundControls();
         renderHeaderStructure();
         renderReview();
-      }
+        timelineController.renderTracks();
+        timelineController.renderAnnotations();
+        timelineController.renderPsselEvents();
+        updateTimeSensitiveValues();
+        toast(`Round ${state.match.round} has been started.`, "info");
+      } finally { roundActionPending = false; renderRoundControls(); }
+      break;
+    }
+    case "stop-round": {
+      if (roundActionPending || state.roundPhase !== "running") break;
+      roundActionPending = true; renderRoundControls();
+      try {
+        const end = serverClock.now();
+        const response = await mockServer.saveMatch({action:"stop",ring:state.ring,matchNumber:state.match.number,round:state.match.round,end});
+        roundController.stop(response.data.match.recordingEnd ?? end);
+        state.match = response.data.match;
+        renderReview(); updateTimeSensitiveValues();
+        toast(`Round ${state.match.round} has been stopped.`, "info");
+      } finally { roundActionPending = false; renderRoundControls(); }
       break;
     }
     case "fit":
@@ -1103,12 +1060,15 @@ async function bootstrapApp() {
     state.ring = model.ring;
     state.match = model.match;
     state.round = model.match.round;
+    state.roundPhase = matchRoundPhase(model.match);
+    state.playbackState = state.roundPhase === "running" ? "live" : "paused";
+    state.isPlaying = false;
     state.cameras = model.cameras;
     state.timelineRange = {
       start: model.timeline.start,
       end: model.timeline.end,
     };
-    state.timelineFixedEnd = Number.isFinite(model.timeline.recordingEnd);
+    state.timelineFixedEnd = state.roundPhase !== "running" || Number.isFinite(model.timeline.recordingEnd);
     state.timelineStartSource = model.timeline.startSource;
     state.liveEdge = model.timeline.liveEdge;
     state.playbackCursor = model.timeline.liveEdge;
@@ -1204,7 +1164,26 @@ async function bootstrapApp() {
     $("#annotationModal").on("show.bs.modal", fillAnnotation);
     $("#annotationForm").on("submit", saveAnnotation);
     $("#annotationReason").on("change", updateAnnotationReasonDetails);
-    $("#matchModal").on("show.bs.modal", fillMatchForm);
+    $("#matchModal").on("show.bs.modal", async (event) => {
+      if (matchSelectionBusy) {
+        event.preventDefault(); await matchSelectionPromise;
+        bootstrap.Modal.getOrCreateInstance(document.getElementById("matchModal")).show();
+        return;
+      }
+      fillMatchForm();
+    });
+    $("#requestMatchNumber, #matchNumber").on("input", function () {
+      if (this.value.trim() !== state.match?.number) {
+        $("#requestMatchRound, #matchRound").val(1);
+      }
+    });
+    $("#requestMatchNumber, #requestMatchRound, #matchNumber, #matchRound").on("change", function () {
+      const modal = this.id === "matchNumber" || this.id === "matchRound";
+      const number = $(modal ? "#matchNumber" : "#requestMatchNumber").val();
+      const round = $(modal ? "#matchRound" : "#requestMatchRound").val();
+      selectMatchChoice(number,round,{division:modal ? $("#matchDivision").val() : state.match?.division})
+        .catch(error => toast(error.message,"warning"));
+    });
     $("#matchReset").on("click", resetMatchForm);
     $("#matchForm").on("submit", saveMatch);
     $("#cameraConfigModal").on("show.bs.modal", fillCameraConfigForm);
@@ -1273,11 +1252,73 @@ async function saveAnnotation(event) {
   }
 }
 
+let matchSelectionPromise = Promise.resolve();
+let matchSelectionBusy = false;
+
+function selectMatchChoice(number, round, options = {}) {
+  if (roundActionPending) return Promise.reject(new Error("Wait for the round start or stop to finish before changing match information."));
+  let choice;
+  try { choice = matchChoice(number,round,state.ring,state.match?.number); }
+  catch (error) {
+    renderReview();
+    if ($("#matchModal").hasClass("show")) fillMatchForm();
+    return Promise.reject(error);
+  }
+  const changed = choice.number !== state.match?.number || choice.round !== Number(state.match?.round);
+  if (changed && state.activeReviewId) {
+    renderReview();
+    if ($("#matchModal").hasClass("show")) fillMatchForm();
+    return Promise.reject(new Error("Finish the active review before changing the match or round."));
+  }
+  if (!changed && state.match?.id && !options.force) return Promise.resolve();
+  choice.warnings.forEach(message => toast(message,"warning"));
+  if (choice.changed) $("#requestMatchRound, #matchRound").val(1);
+  const division = options.division ?? state.match?.division ?? "";
+  const task = matchSelectionPromise.then(async () => {
+    matchSelectionBusy = true;
+    $("#reviewPanel, #matchForm").attr("aria-busy","true");
+    $("#requestMatchNumber, #requestMatchRound, #matchNumber, #matchRound").prop("readOnly",true);
+    $("[data-action='create-request'], #startRoundButton, #matchForm button[type='submit']").prop("disabled",true);
+    try {
+      const response = await mockServer.saveMatch({action:"select",ring:state.ring,matchNumber:choice.number,round:choice.round,division});
+      if (state.currentRequest || state.selectedReviewId) await reviewController.deselect();
+      state.match = response.data.match;
+      state.round = state.match.round;
+      state.roundPhase = matchRoundPhase(state.match);
+      const running = state.roundPhase === "running";
+      if (!options.keepTimeline || running) {
+        const end = state.match.recordingEnd ?? serverClock.now();
+        state.timelineRange.start = response.data.start ?? end;
+        state.timelineRange.end = Math.max(state.timelineRange.start,end);
+        state.timelineFixedEnd = !running;
+        state.liveEdge = state.timelineRange.end;
+        state.playbackCursor = state.liveEdge;
+        state.timelineStartSource = "selected match/round";
+      }
+      renderHeaderStructure(); renderReview(); renderRoundControls();
+      timelineController.renderTracks(); timelineController.renderAnnotations();
+      if (running) playbackController.goLive();
+      else playbackController.pause();
+      if ($("#matchModal").hasClass("show")) fillMatchForm();
+      if (response.data.created) toast(`Match ${state.match.number}, round ${state.match.round} created.`,"info");
+      if (state.match.ring !== state.ring) toast(`This match is assigned to Ring ${state.match.ring}. Check the Ring field in Match information.`,"warning");
+    } catch (error) { renderReview(); throw error; }
+    finally {
+      matchSelectionBusy = false;
+      $("#reviewPanel, #matchForm").removeAttr("aria-busy");
+      $("#requestMatchNumber, #requestMatchRound, #matchNumber, #matchRound").prop("readOnly",false);
+      $("[data-action='create-request'], #startRoundButton, #matchForm button[type='submit']").prop("disabled",false);
+    }
+  });
+  matchSelectionPromise = task.catch(() => {});
+  return task;
+}
+
 function fillMatchForm() {
   const match = state.match || {};
   $("#matchId").val(match.id || "");
-  $("#matchRing").val(state.ring);
-  $("#matchStart").val(state.timelineRange.start);
+  $("#matchRing").val(match.ring || state.ring);
+  $("#matchStart").val(match.recordingStart ?? "");
   $("#matchNumber").val(match.number || "");
   $("#matchRound").val(match.round || "");
   $("#matchStage").val(match.stage || "");
@@ -1308,14 +1349,19 @@ async function saveMatch(event) {
   const form = event.currentTarget;
   if (!form.reportValidity()) return;
   try {
+    await matchSelectionPromise;
     const payload = Object.fromEntries(new FormData(form).entries());
+    if (String(payload.matchNumber).trim() !== state.match?.number || Number(payload.round) !== Number(state.match?.round)) {
+      await selectMatchChoice(payload.matchNumber,payload.round,{division:payload.division});
+      payload.round = state.match.round;
+    }
     const response = await mockServer.saveMatch(payload);
     state.match = response.data.match;
     state.round = response.data.match.round;
     renderHeaderStructure();
     renderReview();
     bootstrap.Modal.getInstance(document.getElementById("matchModal"))?.hide();
-    toast("Match information saved.", "success");
+    toast(`Match ${state.match.number} information has been saved.`, "success");
   } catch (error) {
     toast(error.message, "danger");
   }

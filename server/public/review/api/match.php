@@ -35,6 +35,10 @@ function ivr_match_payload(array $row): array
         'division' => $row['division'] ?? '',
         'stage' => $row['stage'] ?? '',
         'round' => (int) $row['round_number'],
+        'ring' => (int) $row['ring_number'],
+        'status' => $row['status'],
+        'recordingStart' => $row['recording_start_epoch_us'] === null ? null : (int) $row['recording_start_epoch_us'] / 1000000,
+        'recordingEnd' => $row['ended_at_epoch_us'] === null ? null : (int) $row['ended_at_epoch_us'] / 1000000,
         'referee' => $row['referee'] ?? '',
         'reviewJury' => $row['review_jury'] ?? '',
         'chung' => ['name' => $row['chung_name'] ?? '', 'team' => $row['chung_team'] ?? '', 'quota' => (int) $row['chung_quota']],
@@ -109,14 +113,21 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 $body = ivr_body();
+$selecting = ($body['action'] ?? '') === 'select';
+$stopping = ($body['action'] ?? '') === 'stop';
 $matchNumber = trim((string) ($body['matchNumber'] ?? ''));
 $chungName = trim((string) ($body['chungName'] ?? ''));
 $hongName = trim((string) ($body['hongName'] ?? ''));
-$start = filter_var($body['start'] ?? null, FILTER_VALIDATE_FLOAT);
+$hasStart = isset($body['start']) && $body['start'] !== '';
+$start = $hasStart ? filter_var($body['start'], FILTER_VALIDATE_FLOAT) : null;
 $round = filter_var($body['round'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 $requestedRing = filter_var($body['ring'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 14]]);
-if ($matchNumber === '' || $chungName === '' || $hongName === '' || $start === false || $start <= 0 || $round === false || $requestedRing === false) {
-    ivr_json(['ok' => false, 'error' => ['code' => 'invalid_match', 'message' => 'A nonempty match number, positive round, both competitors, and a valid timeline start are required.']], 400);
+if ($matchNumber === '' || ($hasStart && ($start === false || !is_finite($start) || $start <= 0)) || $round === false || $requestedRing === false) {
+    ivr_json(['ok' => false, 'error' => ['code' => 'invalid_match', 'message' => 'A nonempty match number, positive integer round, valid ring, and a valid start time when supplied are required.']], 400);
+}
+$end = $stopping ? filter_var($body['end'] ?? null, FILTER_VALIDATE_FLOAT) : null;
+if (($stopping && ($end === false || !is_finite($end) || $end <= 0)) || (($body['action'] ?? '') === 'start' && !$hasStart)) {
+    ivr_json(['ok' => false, 'error' => ['code' => 'invalid_round_time', 'message' => 'Starting or stopping a round requires a valid server timestamp.']], 400);
 }
 
 $db->beginTransaction();
@@ -134,7 +145,49 @@ try {
     $find->execute([$matchNumber, $round]);
     $existing = $find->fetch() ?: null;
 
-    $saveCompetitor = function (?int $id, string $name, string $team) use ($db, $tournamentId): int {
+    if ($stopping) {
+        if ($existing === null) throw new RuntimeException('The round to stop was not found.');
+        if ((int) $existing['ring_id'] !== $ringId || $existing['recording_start_epoch_us'] === null || !in_array($existing['status'], ['active', 'paused'], true)) {
+            throw new InvalidArgumentException('Only a started round on this ring can be stopped.');
+        }
+        if ($existing['status'] !== 'paused' || $existing['ended_at_epoch_us'] === null) {
+            $endUs = max((int) $existing['recording_start_epoch_us'], (int) round($end * 1000000));
+            $db->prepare("UPDATE ivr_matches SET status='paused',ended_at_epoch_us=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$endUs, $existing['id']]);
+        }
+        $saved = ivr_saved_match($db, $requestedRing, $matchNumber, $round);
+        $db->commit();
+        ivr_json(['ok' => true, 'data' => ['match' => ivr_match_payload($saved), 'created' => false]]);
+    }
+
+    if ($selecting && $existing !== null) {
+        $actualRing = $db->prepare('SELECT ring_number FROM ivr_rings WHERE id=?'); $actualRing->execute([$existing['ring_id']]);
+        $saved = ivr_saved_match($db, (int) $actualRing->fetchColumn(), $matchNumber, $round);
+        $db->commit();
+        ivr_json(['ok' => true, 'data' => ['match' => ivr_match_payload($saved), 'created' => false, 'start' => $saved['recording_start_epoch_us'] === null ? null : (int) $saved['recording_start_epoch_us'] / 1000000]]);
+    }
+    if ($selecting) {
+        $previous = null;
+        if ($round > 1) {
+            $previousQuery = $db->prepare('SELECT * FROM ivr_matches WHERE match_number=? AND round_number<? ORDER BY round_number DESC LIMIT 1');
+            $previousQuery->execute([$matchNumber, $round]); $previousRow = $previousQuery->fetch();
+            if ($previousRow) {
+                $actualRing = $db->prepare('SELECT ring_number FROM ivr_rings WHERE id=?'); $actualRing->execute([$previousRow['ring_id']]);
+                $previous = ivr_saved_match($db, (int) $actualRing->fetchColumn(), $matchNumber, (int) $previousRow['round_number']);
+            }
+        }
+        $body = array_merge($body, [
+            'stage' => $previous === null ? 'Final' : ($previous['stage'] ?? ''),
+            'division' => $previous === null ? ($body['division'] ?? '') : ($previous['division'] ?? ''),
+            'referee' => $previous['referee'] ?? '', 'reviewJury' => $previous['review_jury'] ?? '',
+            'chungTeam' => $previous['chung_team'] ?? '', 'hongTeam' => $previous['hong_team'] ?? '',
+            'chungQuota' => $previous['chung_quota'] ?? 0, 'hongQuota' => $previous['hong_quota'] ?? 0,
+        ]);
+        $chungName = $previous['chung_name'] ?? ''; $hongName = $previous['hong_name'] ?? '';
+        $start = null;
+    }
+
+    $saveCompetitor = function (?int $id, string $name, string $team) use ($db, $tournamentId): ?int {
+        if ($name === '') return null;
         if ($id !== null) {
             $statement = $db->prepare('UPDATE ivr_competitors SET display_name=?,team_name=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tournament_id=?');
             $statement->execute([$name, $team ?: null, $id, $tournamentId]);
@@ -150,15 +203,19 @@ try {
         $matchNumber, trim((string) ($body['division'] ?? '')) ?: null, trim((string) ($body['stage'] ?? '')) ?: null, $round,
         trim((string) ($body['referee'] ?? '')) ?: null, trim((string) ($body['reviewJury'] ?? '')) ?: null,
         $chungId, $hongId, max(0, (int) ($body['chungQuota'] ?? 0)), max(0, (int) ($body['hongQuota'] ?? 0)),
-        (int) round($start * 1000000),
+        $start === null ? null : (int) round($start * 1000000),
+        ($body['action'] ?? '') === 'start' ? 'active' : ($existing['status'] ?? 'scheduled'),
     ];
     $statement = $db->prepare("INSERT INTO ivr_matches(ring_id,match_number,division,stage,round_number,referee,review_jury,chung_competitor_id,hong_competitor_id,chung_quota,hong_quota,recording_start_epoch_us,status)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'active')
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(match_number,round_number) DO UPDATE SET
         ring_id=excluded.ring_id,division=excluded.division,stage=excluded.stage,referee=excluded.referee,review_jury=excluded.review_jury,
         chung_competitor_id=excluded.chung_competitor_id,hong_competitor_id=excluded.hong_competitor_id,chung_quota=excluded.chung_quota,hong_quota=excluded.hong_quota,
-        recording_start_epoch_us=excluded.recording_start_epoch_us,status='active',updated_at=CURRENT_TIMESTAMP");
+        recording_start_epoch_us=COALESCE(excluded.recording_start_epoch_us,ivr_matches.recording_start_epoch_us),status=excluded.status,updated_at=CURRENT_TIMESTAMP");
     $statement->execute([$ringId, ...$values]);
+    if (($body['action'] ?? '') === 'start') {
+        $db->prepare('UPDATE ivr_matches SET started_at_epoch_us=recording_start_epoch_us,ended_at_epoch_us=NULL WHERE match_number=? AND round_number=?')->execute([$matchNumber, $round]);
+    }
     if ($existing !== null && (int) $existing['ring_id'] !== $ringId) {
         $db->prepare('UPDATE ivr_review_requests SET ring_id=?,updated_at=CURRENT_TIMESTAMP WHERE match_id=?')->execute([$ringId, (int) $existing['id']]);
     }
@@ -170,4 +227,4 @@ try {
 }
 
 $saved = ivr_saved_match($db, $requestedRing, $matchNumber, $round);
-ivr_json(['ok' => true, 'data' => ['match' => ivr_match_payload($saved), 'start' => (int) $saved['recording_start_epoch_us'] / 1000000]]);
+ivr_json(['ok' => true, 'data' => ['match' => ivr_match_payload($saved), 'created' => $existing === null, 'start' => $saved['recording_start_epoch_us'] === null ? null : (int) $saved['recording_start_epoch_us'] / 1000000]]);

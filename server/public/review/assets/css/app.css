@@ -215,11 +215,12 @@
   border-radius: 0.5rem;
 }
 .request-match-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.5rem auto;
+  align-items: end;
   gap: 0.5rem;
 }
+.request-match-controls input { min-width: 0; width: 100%; }
 .request-match-controls > .badge {
   min-width: 0;
   max-width: 100%;
@@ -737,28 +738,15 @@
   font-size: 0.58rem;
   font-weight: 600;
 }
-.pending-review-list {
-  display: grid;
-  gap: 0.3rem;
-  margin-bottom: 0.5rem;
-  max-height: 130px;
-  overflow: auto;
+.review-queue-menu {
+  width: 24rem;
+  max-width: calc(100vw - 2rem);
+  max-height: min(50vh, 20rem);
+  overflow-y: auto;
 }
-.pending-review-list .btn {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  text-align: left;
-}
-.pending-review-list .btn span {
-  margin-left: auto;
-  max-width: 62%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.62rem;
-  font-weight: 500;
-}
+.review-queue-menu .dropdown-item { overflow-wrap: anywhere; }
+#reviewQueueToggle { overflow-wrap: anywhere; }
+
 .ivr-shell.scv-active {
   grid-template-rows: auto minmax(0, 1fr) 122px 56px;
 }

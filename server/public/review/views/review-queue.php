@@ -1,11 +1,14 @@
-<aside class="review-panel" aria-label="Match reviews and navigation">
+<aside class="review-panel" aria-label="Review requests and selection">
   <div class="panel-section" data-visible-when="monitoring">
-    <h2 class="panel-title">Review Requests</h2>
-    <div id="pendingReviewList" class="pending-review-list" aria-live="polite"></div>
-    <div class="btn-group w-100" role="group" aria-label="Review navigation">
-      <button id="previousReviewButton" class="btn btn-outline-secondary flex-fill" data-action="previous-review"><i class="fa-solid fa-backward-fast"></i> Previous Review</button>
-      <button id="unselectReviewButton" class="btn btn-outline-secondary flex-fill" data-action="unselect-review" disabled>Unselect</button>
-      <button id="nextReviewButton" class="btn btn-outline-secondary flex-fill" data-action="next-review">Next Review <i class="fa-solid fa-forward-fast"></i></button>
+    <h2 class="panel-title">Review Request</h2>
+    <div class="btn-group w-100 mb-2">
+      <button class="btn btn-chung action-button" data-action="create-request" data-side="chung"><i class="fa-solid fa-flag"></i> Chung <kbd>C</kbd></button>
+      <button class="btn btn-hong action-button" data-action="create-request" data-side="hong"><i class="fa-solid fa-flag"></i> Hong <kbd>H</kbd></button>
+    </div>
+    <h2 class="panel-title mt-3">Review Queue</h2>
+    <div class="dropdown">
+      <button id="reviewQueueToggle" class="btn btn-outline-secondary dropdown-toggle w-100 text-start text-wrap" type="button" data-bs-toggle="dropdown" data-bs-config='{"popperConfig":{"strategy":"fixed"}}' aria-expanded="false" aria-controls="pendingReviewList">No Review Selected</button>
+      <ul id="pendingReviewList" class="dropdown-menu review-queue-menu" aria-labelledby="reviewQueueToggle"></ul>
     </div>
   </div>
 </aside>

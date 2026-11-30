@@ -113,7 +113,7 @@ public/review
 ├── views/
 │   ├── mcv.php
 │   ├── scv.php
-│   ├── review-panel.php
+│   ├── match-information.php
 │   ├── timeline.php
 │   └── playback-controls.php
 └── README.md

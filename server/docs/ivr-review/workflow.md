@@ -8,7 +8,7 @@ The timeline shows Request Marks (RM) and Action Under Review (AUR) markers. The
 
 1. Open the review page for the appropriate ring and check the match and round.
 2. Use **Match** in the Review Request card to change match details when necessary.
-3. Use **Start Round** in the playback toolbar to record a new round start when appropriate; this requires confirmation. After starting, it is replaced by **Stop Round**. Stopping freezes the timeline and pauses playback. In rounds 1 and 2, **Advance to the Next Round?** offers Enter to increment the round and show Start Round, or Esc to dismiss while keeping the timeline frozen and Stop Round available. Stopping round 3 shows no modal and hides Stop Round; neither round button is shown afterward. The next round number is held in the current page state and saved with the match when Start Round is confirmed.
+3. Use **Start Round** in the playback toolbar to record a round start immediately, without confirmation. An information toast confirms the start, and **Stop Round** replaces the button. Stop Round records the end time, freezes the timeline and pauses playback without confirmation; an information toast confirms the stop. The selected round number is unchanged, and Start Round becomes available again. Choose the next round explicitly in Match Information.
 
 The bottom timeline labels show elapsed minutes:seconds from the timeline start at 10-second intervals. The timeline start normally comes from the match/round recording start; its source is shown in the timeline heading. Marker tooltips and the heading retain absolute time.
 
@@ -97,7 +97,7 @@ Durable review recovery and annotation across sessions or dates is a forthcoming
 
 ## Implementation references
 
-- `public/review/views/review-panel.php`, `review-queue.php`, and `review-decisions.php`: request controls, queue, results, and annotation entry point.
+- `public/review/views/match-information.php`, `review-queue.php`, and `review-decisions.php`: request controls, queue, results, and annotation entry point.
 - `public/review/includes/modals.php`: request creation, confirmations, match details, and IVR Sheet forms.
 - `public/review/views/playback-controls.php`: playback, AUR, live, and match/round controls.
 - `public/review/assets/js/app.js`: UI actions, request timestamp capture, modal handling, timeline clicks, media synchronization, summary rendering, and annotation form handling.

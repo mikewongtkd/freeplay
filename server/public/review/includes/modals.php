@@ -71,11 +71,11 @@
         <div class="col-md-6"><label class="form-label" for="matchReferee">Referee</label><input id="matchReferee" name="referee" class="form-control"></div>
         <div class="col-md-6"><label class="form-label" for="matchReviewJury">Review Jury</label><input id="matchReviewJury" name="reviewJury" class="form-control"></div>
         <div class="col-12"><h3 class="fs-6 text-primary mb-0">Chung</h3></div>
-        <div class="col-md-5"><label class="form-label" for="matchChungName">Competitor name</label><input id="matchChungName" name="chungName" class="form-control" required></div>
+        <div class="col-md-5"><label class="form-label" for="matchChungName">Competitor name</label><input id="matchChungName" name="chungName" class="form-control"></div>
         <div class="col-md-5"><label class="form-label" for="matchChungTeam">Team</label><input id="matchChungTeam" name="chungTeam" class="form-control"></div>
         <div class="col-md-2"><label class="form-label" for="matchChungQuota">Quota</label><input id="matchChungQuota" name="chungQuota" class="form-control" type="number" min="0" value="1"></div>
         <div class="col-12"><h3 class="fs-6 text-danger mb-0">Hong</h3></div>
-        <div class="col-md-5"><label class="form-label" for="matchHongName">Competitor name</label><input id="matchHongName" name="hongName" class="form-control" required></div>
+        <div class="col-md-5"><label class="form-label" for="matchHongName">Competitor name</label><input id="matchHongName" name="hongName" class="form-control"></div>
         <div class="col-md-5"><label class="form-label" for="matchHongTeam">Team</label><input id="matchHongTeam" name="hongTeam" class="form-control"></div>
         <div class="col-md-2"><label class="form-label" for="matchHongQuota">Quota</label><input id="matchHongQuota" name="hongQuota" class="form-control" type="number" min="0" value="1"></div>
       </div>
@@ -170,25 +170,6 @@
   </form></div>
 </div>
 
-<div class="modal fade" id="startMatchRoundModal" tabindex="-1" aria-labelledby="startMatchRoundTitle" aria-describedby="startMatchRoundDescription" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered"><form id="startMatchRoundForm" class="modal-content">
-    <div class="modal-header">
-      <h2 class="modal-title fs-5" id="startMatchRoundTitle"><i class="fa-solid fa-flag-checkered text-primary me-2"></i>Start Round?</h2>
-      <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cancel match or round start"></button>
-    </div>
-    <div class="modal-body">
-      <p id="startMatchRoundDescription">This will establish the current server time as the beginning of the timeline.</p>
-      <dl class="row mb-0 small">
-        <dt class="col-5">Timeline start</dt><dd id="startMatchRoundTime" class="col-7 text-end font-monospace">—</dd>
-      </dl>
-    </div>
-    <div class="modal-footer">
-      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-      <button type="submit" class="btn btn-primary"><i class="fa-solid fa-flag-checkered"></i> Confirm Start</button>
-    </div>
-  </form></div>
-</div>
-
 <div class="modal fade" id="deleteRequestModal" tabindex="-1" aria-labelledby="deleteRequestTitle" aria-describedby="deleteRequestDescription" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered"><form id="deleteRequestForm" class="modal-content">
     <div class="modal-header">
@@ -226,11 +207,3 @@
   </div></div>
 </div>
 <?php endif; ?>
-
-<div class="modal fade" id="advanceRoundModal" tabindex="-1" aria-labelledby="advanceRoundTitle" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered"><form id="advanceRoundForm" class="modal-content">
-    <div class="modal-header"><h2 class="modal-title fs-5" id="advanceRoundTitle">Advance to the Next Round?</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cancel"></button></div>
-    <div class="modal-body">The timeline is frozen. Advance the round number and prepare to start the next round?</div>
-    <div class="modal-footer"><span class="small text-secondary me-auto"><kbd>Esc</kbd> cancel · <kbd>Enter</kbd> advance</span><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Next Round</button></div>
-  </form></div>
-</div>

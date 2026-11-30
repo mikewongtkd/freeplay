@@ -19,6 +19,35 @@ requests move to the same ring. No `REPLACE` deletion occurs, so foreign-key lin
 are preserved. Match lookup uses the requested round rather than relabelling
 another round's saved record.
 
+## Review Request card
+
+Match Information provides an inline text match number, an integer round and the
+Match details button. Committing a different match number selects round 1.
+Selecting a saved number/round loads that row without overwriting it. A missing
+pair is upserted immediately as a scheduled match and an information toast reports
+creation; recording start remains unset until Start Round is used.
+Selecting an unstarted round leaves its timeline frozen and shows Start Round.
+Selecting or reloading an active round with a saved recording start shows Stop
+Round instead. Live playback is not used as evidence that a round has started.
+Start Round and Stop Round act without confirmation dialogs and show information
+toasts after a successful save. Stop records the end time, freezes the timeline
+and keeps the same match/round selected; it never advances the round. The stopped
+round shows Start Round again. A subsequent start restarts that same round and
+clears its previous end time. Choose another round explicitly in Match Information.
+
+A new match defaults to Stage `Final`, retains the previous Division, and clears
+officials, competitors, teams and quotas (zero). A missing later round copies the
+nearest preceding saved round's details, with independent competitor records so
+editing it does not change the preceding round. Timing/lifecycle fields are not
+copied. Existing rounds always load their saved details. Partial match records and
+blank competitor names are allowed; there is no tournament-schema migration.
+
+The ring-prefix check and the usual round range of 1–3 issue Bootstrap warning
+toasts rather than block valid text match numbers or positive integer rounds above
+3. Fractional/nonpositive rounds and empty match numbers remain invalid. Saving
+the Match information dialog reports the match number in a success toast. An
+active formal review must finish before switching match context.
+
 ## Existing databases
 
 Fresh databases use `deploy/db/schema.sql`. Existing databases with the old

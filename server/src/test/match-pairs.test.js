@@ -70,4 +70,41 @@ test('match upsert keeps ID across date/ring changes and creates new rounds rega
   }
   for(const matchNumber of ['', '   '])assert.equal((await save({matchNumber})).status,400);
   const count=run('$db=new PDO("sqlite:".$argv[1]);echo $db->query("SELECT count(*) FROM ivr_matches")->fetchColumn();',[db]);assert.equal(count.stdout,'5');
+  const selected=await save({action:'select',matchNumber:'102',round:1,division:'Senior',stage:'Wrong',chungName:'Must clear',referee:'Must clear'});
+  assert.equal(selected.status,200,JSON.stringify(selected.json));
+  const fresh=selected.json.data.match;
+  assert.equal(selected.json.data.created,true);assert.equal(fresh.stage,'Final');assert.equal(fresh.division,'Senior');
+  assert.equal(fresh.chung.name,'');assert.equal(fresh.hong.name,'');assert.equal(fresh.referee,'');
+  assert.equal(fresh.recordingStart,null);assert.equal(fresh.status,'scheduled');
+  const decorated=await save({matchNumber:'102',round:1,division:'Junior',stage:'Semifinal',chungName:'Alice',hongName:'Bob',chungTeam:'CAN',hongTeam:'USA',referee:'Referee',reviewJury:'Jury',chungQuota:2,hongQuota:1});
+  assert.equal(decorated.status,200,JSON.stringify(decorated.json));
+  const inherited=await save({action:'select',matchNumber:'102',round:2,division:'Should not replace previous'});
+  assert.equal(inherited.json.data.created,true);assert.equal(inherited.json.data.match.chung.name,'Alice');
+  assert.equal(inherited.json.data.match.division,'Junior');assert.equal(inherited.json.data.match.referee,'Referee');
+  assert.equal(inherited.json.data.match.chung.quota,2);assert.equal(inherited.json.data.match.recordingStart,null);
+  assert.notEqual(inherited.json.data.match.id,fresh.id);
+  const edited=await save({matchNumber:'102',round:2,chungName:'Changed round two',hongName:'Bob'});assert.equal(edited.status,200);
+  const original=await save({action:'select',matchNumber:'102',round:1});
+  assert.equal(original.json.data.created,false);assert.equal(original.json.data.match.chung.name,'Alice');
+  assert.equal(original.json.data.match.referee,'Referee');assert.equal(original.json.data.match.id,fresh.id);
+  const reload=await save({action:'select',matchNumber:'102',round:2});
+  assert.equal(reload.json.data.created,false);assert.equal(reload.json.data.match.chung.name,'Changed round two');
+  const highRound=await save({action:'select',matchNumber:'102',round:4});
+  assert.equal(highRound.status,200);assert.equal(highRound.json.data.match.round,4);
+  const blankSave=await save({matchNumber:'103',round:1,start:'',chungName:'',hongName:''});
+  assert.equal(blankSave.status,200,JSON.stringify(blankSave.json));
+  const invalidRound=await save({action:'select',matchNumber:'103',round:1.5});assert.equal(invalidRound.status,400);
+  const started=await save({action:'start',matchNumber:'103',round:1});
+  assert.equal(started.status,200,JSON.stringify(started.json));assert.equal(started.json.data.match.status,'active');
+  const stopped=await save({action:'stop',matchNumber:'103',round:1,end:body.start+20});
+  assert.equal(stopped.status,200,JSON.stringify(stopped.json));assert.equal(stopped.json.data.match.status,'paused');
+  assert.equal(stopped.json.data.match.round,1);assert.equal(stopped.json.data.match.recordingEnd,body.start+20);
+  const stoppedAgain=await save({action:'stop',matchNumber:'103',round:1,end:body.start+40});
+  assert.equal(stoppedAgain.json.data.match.recordingEnd,body.start+20);
+  const restarted=await save({action:'start',matchNumber:'103',round:1,start:body.start+60});
+  assert.equal(restarted.status,200,JSON.stringify(restarted.json));assert.equal(restarted.json.data.match.recordingEnd,null);
+  assert.equal(restarted.json.data.match.status,'active');assert.equal(restarted.json.data.match.round,1);
+  assert.equal(restarted.json.data.match.id,started.json.data.match.id);
+
+
 });

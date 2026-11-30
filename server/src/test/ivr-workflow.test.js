@@ -340,36 +340,21 @@ test('annotation reasons share request options and preserve saved details and le
   assert.equal(annotationReason(legacy, { reason: 'Technical points' }), 'Technical points');
 });
 
-test('round controls freeze on stop, retain freeze on cancel, and advance through round three', async () => {
+test('round controls start and stop without advancing the selected round', async () => {
   const { state } = await import(moduleUrl('state.js'));
   const { roundController: round } = await import(moduleUrl('round-controller.js'));
-  Object.assign(state, { match: { number: '101', round: 1 }, roundPhase: 'ready',
-    timelineRange: { start: 50, end: 100 }, timelineFixedEnd: false });
-  round.started(100);
-  assert.equal(state.roundPhase, 'running');
-  assert.equal(state.timelineFixedEnd, false);
-  assert.equal(round.stop(140), true);
-  assert.equal(state.roundPhase, 'stopped');
-  assert.equal(state.timelineFixedEnd, true);
-  assert.equal(state.timelineRange.end, 140);
-  assert.equal(state.isPlaying, false);
-  // Cancel takes no further action; retrying Stop must preserve the original end.
-  assert.equal(round.stop(160), true);
-  assert.equal(state.timelineRange.end, 140);
-  round.advance();
-  assert.equal(state.match.round, 2);
-  assert.equal(state.round, 2);
-  assert.equal(state.roundPhase, 'ready');
-  assert.equal(state.timelineFixedEnd, true);
-  round.started(180);
-  assert.equal(state.timelineRange.start, 180);
-  assert.equal(state.timelineFixedEnd, false);
-  round.stop(220);
-  round.advance();
-  assert.equal(state.match.round, 3);
-  round.started(240);
-  assert.equal(round.stop(280), false);
-  assert.equal(state.roundPhase, 'finished');
-  round.advance();
-  assert.equal(state.match.round, 3);
+  for (const number of [1,2,3,4]) {
+    Object.assign(state, {match:{number:'101',round:number},round:number,roundPhase:'ready',timelineRange:{start:50,end:100},timelineFixedEnd:false});
+    round.started(100);
+    assert.equal(state.roundPhase,'running');assert.equal(state.timelineFixedEnd,false);
+    round.stop(140);
+    assert.equal(state.roundPhase,'stopped');assert.equal(state.timelineFixedEnd,true);
+    assert.equal(state.timelineRange.end,140);assert.equal(state.isPlaying,false);
+    assert.equal(state.match.round,number);assert.equal(state.round,number);
+    assert.equal(state.match.recordingEnd,140);
+    round.stop(160);assert.equal(state.timelineRange.end,140);
+    round.started(180);assert.equal(state.roundPhase,'running');assert.equal(state.match.recordingEnd,null);
+    assert.equal(state.match.round,number);
+  }
+  assert.equal(round.advance,undefined);
 });
