@@ -105,6 +105,25 @@ test('match upsert keeps ID across date/ring changes and creates new rounds rega
   assert.equal(restarted.status,200,JSON.stringify(restarted.json));assert.equal(restarted.json.data.match.recordingEnd,null);
   assert.equal(restarted.json.data.match.status,'active');assert.equal(restarted.json.data.match.round,1);
   assert.equal(restarted.json.data.match.id,started.json.data.match.id);
+  const custom=run(`$db=new PDO("sqlite:".$argv[1]);$db->exec("PRAGMA foreign_keys=ON;
+    INSERT INTO ivr_tournaments(id,external_id,name,status) VALUES (99,'custom','Custom event','active');
+    INSERT INTO ivr_rings(id,tournament_id,ring_number) VALUES (99,99,1);
+    INSERT INTO ivr_competitors(id,tournament_id,display_name) VALUES (900,99,'Original Chung'),(901,99,'Original Hong');
+    INSERT INTO ivr_matches(id,ring_id,match_number,round_number,status,chung_competitor_id,hong_competitor_id,recording_start_epoch_us,started_at_epoch_us,ended_at_epoch_us)
+      VALUES (900,99,'CUSTOM',1,'completed',900,901,1795824000000000,1795824000000000,1795824060000000);
+    INSERT INTO ivr_review_requests(public_id,ring_id,match_id,side,origin,request_mark_epoch_us) VALUES ('CUSTOM-R1',99,900,'chung','coach',1795824000000000)");`,[db]);
+  assert.equal(custom.status,0,custom.stderr);
+  const loaded=await fetch(url+'?ring=1&match=CUSTOM&round=1');assert.equal((await loaded.json()).data.match.id,900);
+  const matchesPage=await fetch(`http://127.0.0.1:${port}/review/matches.php`);const matchesHtml=await matchesPage.text();
+  assert.match(matchesHtml,/data-match-number="CUSTOM"/);assert.equal((matchesHtml.match(/id="matchModal"/g)||[]).length,1);
+  assert.match(matchesHtml,/match-editor\.js/);
+  const reportPage=await fetch(`http://127.0.0.1:${port}/review/report.php`);assert.match(await reportPage.text(),/data-match-number="CUSTOM"/);
+  const reportEdited=await save({matchNumber:'CUSTOM',chungName:'Edited competitor'});
+  assert.equal(reportEdited.status,200,JSON.stringify(reportEdited.json));assert.equal(reportEdited.json.data.match.id,900);
+  assert.equal(reportEdited.json.data.match.status,'completed');assert.equal(reportEdited.json.data.match.recordingEnd,1795824060);
+  const preserved=run('$db=new PDO("sqlite:".$argv[1]);echo $db->query("SELECT r.tournament_id FROM ivr_matches m JOIN ivr_rings r ON r.id=m.ring_id WHERE m.id=900")->fetchColumn();',[db]);
+  assert.equal(preserved.stdout,'99');assert.equal(reportEdited.json.data.match.chung.name,'Edited competitor');
+
 
 
 });

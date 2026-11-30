@@ -130,20 +130,26 @@ if (($stopping && ($end === false || !is_finite($end) || $end <= 0)) || (($body[
     ivr_json(['ok' => false, 'error' => ['code' => 'invalid_round_time', 'message' => 'Starting or stopping a round requires a valid server timestamp.']], 400);
 }
 
-$db->beginTransaction();
+$db->exec('BEGIN IMMEDIATE');
 try {
-    $db->prepare("INSERT INTO ivr_tournaments(external_id,name,status) VALUES ('freeplay-default','FreePlay Tournament','active') ON CONFLICT(external_id) DO UPDATE SET updated_at=CURRENT_TIMESTAMP")->execute();
-    $tournamentId = (int) $db->query("SELECT id FROM ivr_tournaments WHERE external_id='freeplay-default'")->fetchColumn();
+    // Identity is the number/round pair, regardless of a stale form matchId.
+    $find = $db->prepare('SELECT * FROM ivr_matches WHERE match_number=? AND round_number=?');
+    $find->execute([$matchNumber, $round]);
+    $existing = $find->fetch() ?: null;
+
+    if ($existing !== null) {
+        $parent = $db->prepare('SELECT tournament_id FROM ivr_rings WHERE id=?');
+        $parent->execute([$existing['ring_id']]);
+        $tournamentId = (int) $parent->fetchColumn();
+    } else {
+        $db->prepare("INSERT INTO ivr_tournaments(external_id,name,status) VALUES ('freeplay-default','FreePlay Tournament','active') ON CONFLICT(external_id) DO UPDATE SET updated_at=CURRENT_TIMESTAMP")->execute();
+        $tournamentId = (int) $db->query("SELECT id FROM ivr_tournaments WHERE external_id='freeplay-default'")->fetchColumn();
+    }
     $ringStatement = $db->prepare('INSERT INTO ivr_rings(tournament_id,ring_number) VALUES (?,?) ON CONFLICT(tournament_id,ring_number) DO UPDATE SET active=1,updated_at=CURRENT_TIMESTAMP');
     $ringStatement->execute([$tournamentId, $requestedRing]);
     $ringStatement = $db->prepare('SELECT id FROM ivr_rings WHERE tournament_id=? AND ring_number=?');
     $ringStatement->execute([$tournamentId, $requestedRing]);
     $ringId = (int) $ringStatement->fetchColumn();
-
-    // Identity is the number/round pair, regardless of a stale form matchId.
-    $find = $db->prepare('SELECT * FROM ivr_matches WHERE match_number=? AND round_number=?');
-    $find->execute([$matchNumber, $round]);
-    $existing = $find->fetch() ?: null;
 
     if ($stopping) {
         if ($existing === null) throw new RuntimeException('The round to stop was not found.');

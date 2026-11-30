@@ -150,6 +150,7 @@ require __DIR__ . '/includes/header.php';
             <span class="badge <?= ivr_report_status_class((string) $review['status']) ?>"><?= htmlspecialchars(ucwords(str_replace('_', ' ', (string) $review['status'])), ENT_QUOTES, 'UTF-8') ?></span>
           </div>
           <div class="small text-secondary">Ring <?= (int) $review['ring_number'] ?> · Match <?= htmlspecialchars((string) ($review['match_number'] ?? '—'), ENT_QUOTES, 'UTF-8') ?> · Round <?= $round ?></div>
+          <?php if ($review['match_number'] !== null): ?><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#matchModal" data-match-number="<?= htmlspecialchars((string) $review['match_number'], ENT_QUOTES, 'UTF-8') ?>" data-match-round="<?= $round ?>" data-match-ring="<?= (int) $review['ring_number'] ?>"><i class="fa-solid fa-pen-to-square"></i> Edit Match</button><?php endif; ?>
         </div>
         <div class="card-body">
           <div class="row g-3">
@@ -173,6 +174,9 @@ require __DIR__ . '/includes/header.php';
     </div>
   <?php endif; ?>
 </main>
+<?php require __DIR__ . '/includes/match-modal.php'; ?>
+<div id="matchEditorToasts" class="toast-container position-fixed bottom-0 end-0 p-3" aria-live="polite"></div>
 <script src="/vendor/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
+<script type="module" src="/review/assets/js/match-editor.js"></script>
 </body>
 </html>

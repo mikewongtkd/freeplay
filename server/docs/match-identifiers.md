@@ -21,6 +21,12 @@ another round's saved record.
 
 ## Review Request card
 
+The Matches listing and IVR Review Report also provide **Edit Match** buttons.
+They reuse `public/review/includes/match-modal.php`, the same dialog markup used
+by the review app. Opening an editor loads fresh match/round data; a successful
+save refreshes the report with its filters preserved and shows a success toast.
+Editing an existing pair preserves its tournament, status and recording boundaries.
+
 Match Information provides an inline text match number, an integer round and the
 Match details button. Committing a different match number selects round 1.
 Selecting a saved number/round loads that row without overwriting it. A missing

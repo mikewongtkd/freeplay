@@ -76,6 +76,9 @@ export const mockServer = {
       body: JSON.stringify(body),
     });
   },
+  loadMatch(ring, number, round) {
+    return request(`match.php?${new URLSearchParams({ring:String(ring),match:number,round:String(round)})}`);
+  },
   saveCameraConfig(body) {
     return request("camera-config.php", {
       method: "POST",

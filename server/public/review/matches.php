@@ -134,7 +134,9 @@ require __DIR__ . '/includes/header.php';
               <td><div><?= htmlspecialchars((string) ($match['hong_name'] ?: '—'), ENT_QUOTES, 'UTF-8') ?></div><small class="text-secondary"><?= htmlspecialchars((string) ($match['hong_team'] ?: ''), ENT_QUOTES, 'UTF-8') ?></small></td>
               <td><span class="badge <?= ivr_status_class((string) $match['status']) ?>"><?= htmlspecialchars(ucfirst((string) $match['status']), ENT_QUOTES, 'UTF-8') ?></span></td>
               <td class="small"><div><span class="text-secondary">Start:</span> <?= ivr_match_time($match['recording_start_epoch_us']) ?></div><div><span class="text-secondary">End:</span> <?= ivr_match_time($match['ended_at_epoch_us']) ?></div></td>
-              <td class="text-end"><a class="btn btn-sm btn-outline-primary text-nowrap" href="<?= htmlspecialchars($reviewUrl, ENT_QUOTES, 'UTF-8') ?>"><i class="fa-solid fa-video"></i> Open IVR</a></td>
+              <td class="text-end"><div class="d-flex justify-content-end gap-2">
+                <button class="btn btn-sm btn-outline-secondary text-nowrap" type="button" data-bs-toggle="modal" data-bs-target="#matchModal" data-match-number="<?= htmlspecialchars((string) $match['match_number'], ENT_QUOTES, 'UTF-8') ?>" data-match-round="<?= $round ?>" data-match-ring="<?= (int) $match['ring_number'] ?>"><i class="fa-solid fa-pen-to-square"></i> Edit Match</button>
+                <a class="btn btn-sm btn-outline-primary text-nowrap" href="<?= htmlspecialchars($reviewUrl, ENT_QUOTES, 'UTF-8') ?>"><i class="fa-solid fa-video"></i> Open IVR</a></div></td>
             </tr>
           <?php endforeach; ?>
           </tbody>
@@ -144,6 +146,9 @@ require __DIR__ . '/includes/header.php';
     <?php endforeach; ?>
   <?php endif; ?>
 </main>
+<?php require __DIR__ . '/includes/match-modal.php'; ?>
+<div id="matchEditorToasts" class="toast-container position-fixed bottom-0 end-0 p-3" aria-live="polite"></div>
 <script src="/vendor/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
+<script type="module" src="/review/assets/js/match-editor.js"></script>
 </body>
 </html>

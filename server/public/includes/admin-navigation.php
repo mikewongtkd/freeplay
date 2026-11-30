@@ -7,8 +7,8 @@ function fp_admin_navigation(string $current, ?string $indicator = null): void
         'dashboard' => ['/index.php', 'Dashboard'],
         'data' => ['/admin/data/index.php', 'Data Management'],
         'tests' => ['/tests/index.php', 'Test Suites'],
-        'matches' => ['/review/matches.php', 'Matches'],
-        'report' => ['/review/report.php', 'Review Report'],
+        'matches' => ['/review/matches.php', 'Match Report'],
+        'report' => ['/review/report.php', 'IVR Report'],
     ];
     ?>
     <nav class="navbar navbar-dark bg-dark shadow-sm" aria-label="Administrative navigation">
