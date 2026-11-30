@@ -30,6 +30,13 @@ Each ring can have one active formal review. Finish or delete the active review 
 - With no formal review active, clicking an empty timeline position after RM deselects the request and seeks to that time, subject to footage availability. An unfinished selected request returns to Pending.
 - During formal review, click within the displayed timeline to seek to available footage while the review clock and lock remain active.
 - **Go Live** (**L**) clears selection and resumes live playback when no formal review is active. During an active review it instead pauses at RM, preserving the active review.
+- **Pause Timeline** (**P**), immediately to the left of Go Live, freezes the
+  displayed timeline range and pauses playback without stopping camera ingestion.
+  The timeline can be scrolled horizontally while explicitly paused or while a
+  round is stopped; it no longer snaps back to the right edge. **Go Live** restores
+  timeline growth and right-edge following, subject to the existing active-review
+  lock. Going live after Stop Round resumes monitoring without restarting the
+  official round or removing its saved stop time.
 
 Previous/Next Review navigation uses RM instead of window boundaries. With no request displayed, it finds the nearest earlier/later request relative to the cursor. With a request displayed, it navigates all requests for the current match and round in RM order. Navigation to another review is blocked during formal review.
 

@@ -6,7 +6,7 @@ export function requestPlaybackLimit() {
 }
 
 export function timelineGrowthPaused() {
-  return state.reviewRequestPending || !!state.activeReviewId || !!selectedReview();
+  return state.timelinePaused || state.reviewRequestPending || !!state.activeReviewId || !!selectedReview();
 }
 
 function playbackEnd() {
@@ -21,11 +21,15 @@ function clamp(time) {
 }
 
 export const playbackController = {
+  pauseTimeline() {
+    state.timelinePaused = true;
+    this.pause();
+  },
   seekTo(time, emit = true) {
     state.playbackCursor = clamp(Number(time));
     state.isPlaying = false;
     state.playbackState =
-      !state.activeReviewId && !selectedReview() && Math.abs(state.liveEdge - state.playbackCursor) < 0.05
+      !state.timelinePaused && !state.timelineFixedEnd && !state.activeReviewId && !selectedReview() && Math.abs(state.liveEdge - state.playbackCursor) < 0.05
         ? "live"
         : "paused";
     if (emit) notify("seek");
@@ -58,8 +62,11 @@ export const playbackController = {
     state.playbackState = state.playbackRate < 0 ? "reverse review" : "playing";
     notify("rate");
   },
-  goLive() {
+  goLive(liveEdge = state.liveEdge) {
     if (activeReview()) { this.seekTo(activeReview().rm); return; }
+    state.timelinePaused = false;
+    state.timelineFixedEnd = false;
+    if (Number.isFinite(liveEdge)) state.liveEdge = Math.max(state.timelineRange.start, liveEdge);
     state.currentRequest = null;
     syncSelectedReview();
     state.timelineRange.end = state.liveEdge;
@@ -74,7 +81,7 @@ export const playbackController = {
     state.liveEdge = Number(serverSeconds);
     if (!timelineGrowthPaused())
       state.timelineRange.end = state.liveEdge;
-    if (state.playbackState === "live") state.playbackCursor = state.liveEdge;
+    if (state.playbackState === "live" && !timelineGrowthPaused()) state.playbackCursor = state.liveEdge;
   },
   advance(deltaSeconds) {
     if (!state.isPlaying || state.playbackState === "live") return false;

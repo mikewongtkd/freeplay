@@ -563,6 +563,8 @@ function renderRoundControls() {
 
 function updatePlaybackValues() {
   renderRoundControls();
+  const timelinePaused = state.timelinePaused || state.timelineFixedEnd;
+  $("#pauseTimelineButton").toggleClass("active", timelinePaused).attr("aria-pressed", String(timelinePaused));
   if (renderedPlaying !== state.isPlaying) {
     setClass(
       "#playPauseIcon",
@@ -964,9 +966,12 @@ async function dispatch(action, element) {
     case "jump-aur":
       reviewController.jumpAur();
       break;
+    case "pause-timeline":
+      playbackController.pauseTimeline();
+      break;
     case "go-live":
       if (!state.activeReviewId) await reviewController.deselect();
-      playbackController.goLive();
+      playbackController.goLive(serverClock.now());
       break;
     case "start-match-round": {
       if (roundActionPending || state.roundPhase === "running") break;

@@ -25,6 +25,7 @@ export const state = {
   psselEvents: [],
   timelineRange: { start: 0, end: 0 },
   timelineFixedEnd: false,
+  timelinePaused: false,
   reviewRequestPending: false,
   timelineStartSource: "page opened",
   selectedCamera: 1,

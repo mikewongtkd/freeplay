@@ -30,7 +30,7 @@ function timelineWidth() {
   );
 }
 function followsLiveEdge() {
-  return !state.currentRequest && !state.activeReviewId;
+  return !state.timelinePaused && !state.timelineFixedEnd && !state.currentRequest && !state.activeReviewId;
 }
 function timeLabel(time, milliseconds = false) {
   const date = new Date(time * 1000);

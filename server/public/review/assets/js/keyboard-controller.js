@@ -14,6 +14,7 @@ const commands = {
   a: () => document.querySelector('[data-action="mark-aur"]')?.click(),
   b: () => reviewController.jumpAur(),
   l: () => document.querySelector('[data-action="go-live"]')?.click(),
+  p: () => document.querySelector('[data-action="pause-timeline"]')?.click(),
   c: () =>
     document
       .querySelector('[data-action="create-request"][data-side="chung"]')

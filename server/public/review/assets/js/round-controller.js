@@ -8,6 +8,7 @@ export const roundController = {
     state.match.recordingEnd = null;
     state.round = Number(state.match.round);
     state.timelineFixedEnd = false;
+    state.timelinePaused = false;
     state.liveEdge = start;
     state.timelineRange.start = start;
     state.timelineRange.end = start;

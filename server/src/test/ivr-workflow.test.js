@@ -212,11 +212,13 @@ test('timeline centers a selected request, allows review scrolling, and returns 
   const nodes = {
     timelineScroll: scroll,
     timeline: { style: {}, getBoundingClientRect: () => ({ left: 0, width: 50 }) },
-    timelineTicks: { children: [{ style: {} }] },
+    timelineTicks: { children: [{ style: {} }], replaceChildren(fragment) { this.children=fragment.children; } },
   };
   global.document = {
     getElementById: id => nodes[id],
     querySelectorAll: () => [],
+    createElement: () => ({style:{}}),
+    createDocumentFragment: () => ({children:[],append(node){this.children.push(node);}}),
   };
   Object.assign(state, {
     cameras: [], reviewHistory: [], psselEvents: [], currentRequest: null,
@@ -251,11 +253,31 @@ test('timeline centers a selected request, allows review scrolling, and returns 
   scroll.scrollWidth = 900;
   timelineController.updateDynamic();
   assert.equal(scroll.scrollLeft, 900);
+
+  const { playbackController: playback } = await import(moduleUrl('playback-controller.js'));
+  const end = state.timelineRange.end;
+  playback.pauseTimeline();
+  playback.syncServerTime(80);
+  assert.equal(state.timelineRange.end,end);
+  scroll.scrollLeft=120;onScroll();timelineController.updateDynamic();
+  assert.equal(scroll.scrollLeft,120);
+  playback.goLive(80);timelineController.updateDynamic();
+  assert.equal(state.timelinePaused,false);assert.equal(state.timelineRange.end,80);
+  assert.equal(scroll.scrollLeft,900);
+
+  const {roundController:round}=await import(moduleUrl('round-controller.js'));
+  state.match={number:'101',round:1};state.roundPhase='running';
+  round.stop(85);
+  scroll.scrollLeft=100;onScroll();timelineController.updateDynamic();
+  assert.equal(scroll.scrollLeft,100);assert.equal(state.timelineRange.end,85);
+  playback.goLive(90);timelineController.updateDynamic();
+  assert.equal(state.timelineFixedEnd,false);assert.equal(scroll.scrollLeft,900);
+  assert.equal(state.timelineRange.end,90);assert.equal(state.match.round,1);
 });
 
 test('queue filters match and round and includes finalized requests', async () => {
   const { state, matchReviews } = await import(moduleUrl('state.js'));
-  Object.assign(state, { match: { number: '101', round: 2 }, timelineRange: { start: 100, end: 200 },
+  Object.assign(state, { match: { number: '101', round: 2 }, liveEdge:200, timelinePaused:false, timelineFixedEnd:false, timelineRange: { start: 100, end: 200 },
     reviewHistory: [
       { id: 'completed', matchNumber: '101', round: 2, status: 'completed', rm: 130 },
       { id: 'pending', matchNumber: '101', round: 2, status: 'pending', rm: 120 },
@@ -357,4 +379,18 @@ test('round controls start and stop without advancing the selected round', async
     assert.equal(state.match.round,number);
   }
   assert.equal(round.advance,undefined);
+});
+
+test('P pauses the timeline via its button while text-input shortcuts remain suppressed',async()=>{
+  const {installKeyboard}=await import(moduleUrl('keyboard-controller.js'));
+  const previous=global.document;let keydown,clicks=0;
+  global.document={querySelector:selector=>selector==='[data-action="pause-timeline"]'?{click(){clicks++;}}:null,
+    addEventListener:(type,handler)=>{assert.equal(type,'keydown');keydown=handler;}};
+  try {
+    installKeyboard();
+    for(const key of ['p','P'])keydown({key,target:{tagName:'DIV'},preventDefault(){}});
+    assert.equal(clicks,2);
+    keydown({key:'p',target:{tagName:'INPUT'},preventDefault(){throw new Error('Typing must not be intercepted');}});
+    assert.equal(clicks,2);
+  }finally{global.document=previous;}
 });
