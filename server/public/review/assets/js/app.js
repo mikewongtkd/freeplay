@@ -1,3 +1,4 @@
+import { registerReviewLaptop } from "./laptop-presence.js";
 import {fillAnnotationTimes} from "./annotation-times.js";
 import { installMarkerDrag } from "./marker-drag.js";
 import { matchChoice, matchRoundPhase } from "./match-inputs.js";
@@ -1068,6 +1069,7 @@ async function bootstrapApp() {
       model = data.match;
     serverClock.anchor(model.timeline.liveEdge, "bootstrap");
     state.ring = model.ring;
+    void registerReviewLaptop(state.ring);
     state.timezone = data.timezone;
     state.match = model.match;
     state.orphanAurs = data.orphanAurs || [];

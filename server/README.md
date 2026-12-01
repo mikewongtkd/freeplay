@@ -64,3 +64,7 @@ records and video folders are not rewritten or renamed. Older folders retain
 the timezone used when recorded; folder dates alone cannot establish membership
 when the configured timezone has changed. Archive Data labels and previews use
 the current configured timezone and timezone-aware day boundaries.
+
+## Network Management
+
+Open **Network Management** in the navigation menu for server/worker status and per-ring camera/laptop latency checks. Laptops are detected when they open the review app. See [network-management.md](docs/network-management.md) for discovery, optional address overrides, and ping requirements.

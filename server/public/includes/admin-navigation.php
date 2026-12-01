@@ -5,6 +5,7 @@ function fp_admin_navigation(string $current, ?string $indicator = null): void
 {
     $pages = [
         'dashboard' => ['/index.php', 'Dashboard'],
+        'network' => ['/admin/network/index.php', 'Network Management'],
         'data' => ['/admin/data/index.php', 'Data Management'],
         'tests' => ['/tests/index.php', 'Test Suites'],
         'matches' => ['/review/matches.php', 'Match Report'],

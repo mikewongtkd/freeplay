@@ -31,7 +31,6 @@
       </div>
     </aside>
   </div>
-  <?php require_once __DIR__ . '/includes/service-status.php'; fp_service_status_panel(); ?>
 </main>
 <script src="vendor/jquery/3.7.1/jquery.min.js"></script>
 <script src="vendor/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
