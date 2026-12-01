@@ -174,6 +174,14 @@ export const reviewController = {
       return updated;
     });
   },
+  async moveRequest(reviewId, time, expectedTime) {
+    return execute(async () => {
+      const response = await mockServer.review('move-request', {ring: state.ring, reviewId, time, expectedTime});
+      const updated = useResponse(response);
+      notify('review-updated');
+      return updated;
+    });
+  },
   async annotate(annotation) {
     const review = selectedReview();
     if (!review) return;
@@ -207,6 +215,21 @@ export const reviewController = {
       notify("review-selected");
       return true;
     });
+  },
+  openRequest(id) {
+    const review = state.reviewHistory.find(item => item.id === id);
+    if (!review) return false;
+    // A report link opens the request for inspection without starting a formal
+    // review or interrupting another operator's active review.
+    const time = review.aur ?? review.rm;
+    state.currentRequest = id;
+    syncDisplayedReview();
+    state.timelinePaused = true;
+    state.timelineRange.start = Math.min(state.timelineRange.start, review.rm, time);
+    state.timelineRange.end = Math.max(state.timelineRange.end, review.rm, time);
+    playbackController.seekTo(time, false);
+    notify("review-selected");
+    return true;
   },
   async selectReview(id, timestamp, startImmediately = false) {
     const target = state.reviewHistory.find((review) => review.id === id);

@@ -2,6 +2,7 @@ const listeners = new Set();
 
 export const state = {
   ring: 1,
+  timezone: undefined,
   match: null,
   round: null,
   roundPhase: "ready",

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/../includes/api-common.php';
 require_once __DIR__ . '/../includes/review-store.php';
+require_once __DIR__ . '/../includes/review-times.php';
 set_exception_handler(function (Throwable $error): void {
     global $store;
     if (isset($store)) $store->rollback();
@@ -22,12 +23,26 @@ function &ivr_find_review(array &$reviews, string $id): array
 function ivr_review_response(array $reviews, ?array $review = null, ?array $serverTime = null): void
 {
     global $ring, $store, $orphans, $action;
+    $timezone = ivr_report_timezone()->getName();
     $store->save($reviews, $orphans, $action ?? "read");
     $data = ['reviews' => array_values($reviews), 'workflow' => ivr_review_workflow($reviews),
-        'orphanAurs' => array_values($orphans)];
+        'orphanAurs' => array_values($orphans), 'timezone' => $timezone];
     if ($review !== null) $data['review'] = $review;
     if ($serverTime !== null) $data['serverTime'] = $serverTime;
     ivr_json(['ok' => true, 'data' => $data]);
+}
+
+function ivr_reposition_notes(array &$review): void
+{
+    $history = $review['annotation']['repositionedFrom'] ?? [];
+    if (!$history) return;
+    require_once __DIR__ . '/../includes/report-time.php';
+    $times = array_map(static function ($time): string {
+        $date = DateTimeImmutable::createFromFormat('U.u', sprintf('%.6F', $time));
+        return $date->setTimezone(ivr_report_timezone())->format('Y-m-d H:i:s.v T');
+    }, $history);
+    $notes = rtrim(preg_replace('/^Repositioned from:.*(?:\R|$)/m', '', (string) ($review['annotation']['notes'] ?? '')));
+    $review['annotation']['notes'] = $notes . ($notes === '' ? '' : "\n") . 'Repositioned from: ' . implode(', ', $times);
 }
 
 function ivr_has_status(array $reviews, array $statuses): bool
@@ -45,7 +60,8 @@ function ivr_activate_review(array &$review, array $now): void
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $ring = ivr_ring();
-    $reviews = $store->load($ring);
+    $requestedId = isset($_GET['request']) && is_string($_GET['request']) ? $_GET['request'] : null;
+    $reviews = $store->load($ring, $requestedId);
     $orphans = $store->orphans($ring);
     ivr_review_response($reviews);
 }
@@ -124,17 +140,11 @@ if ($action === 'create-request') {
     ivr_review_response($reviews, $review, $now);
 }
 
-if( $action === 'delete-request' ) {
+if ($action === 'delete-request') {
     $id = (string) ($body['reviewId'] ?? '');
-    $found = false;
-    foreach ($reviews as $index => $review) {
-        if (($review['id'] ?? '') === $id) {
-            unset($reviews[$index]);
-            $found = true;
-            break;
-        }
-    }
-    if (!$found) ivr_json(['ok' => false, 'error' => ['code' => 'review_not_found', 'message' => 'The review request to delete was not found.']], 404);
+    if (!$store->deleteRequest($id)) ivr_json(['ok'=>false,'error'=>['code'=>'review_not_found','message'=>'The review request to delete was not found.']], 404);
+    // Reload to reflect cascades and linked-review references cleared by SQLite.
+    $reviews = $store->load($ring);
     ivr_review_response($reviews);
 }
 
@@ -169,6 +179,18 @@ switch ($action) {
         if ($review['status'] !== 'selected') ivr_json(['ok' => false, 'error' => ['code' => 'invalid_state', 'message' => 'Select this request before starting formal review.']], 409);
         if (ivr_has_status($reviews, ['active'])) ivr_json(['ok' => false, 'error' => ['code' => 'active_review_locked', 'message' => 'Another review is already active for this ring.']], 409);
         ivr_activate_review($review, $now);
+        break;
+    case 'move-request':
+        $time = filter_var($body['time'] ?? null, FILTER_VALIDATE_FLOAT);
+        if ($time === false || !is_finite($time) || $time <= 0) ivr_json(['ok'=>false,'error'=>['code'=>'invalid_timestamp','message'=>'A valid review marker time is required.']], 400);
+        if (!isset($body['expectedTime']) || !is_numeric($body['expectedTime']) || abs((float) $body['expectedTime'] - $review['rm']) > 0.000001) ivr_json(['ok'=>false,'error'=>['code'=>'marker_changed','message'=>'This marker has changed. Refresh before moving it again.']], 409);
+        if (abs($time - $review['rm']) < 0.000001) break;
+        $review['annotation']['repositionedFrom'] ??= [];
+        array_unshift($review['annotation']['repositionedFrom'], $review['rm']);
+        $review['annotation']['updatedAt'] = $now['iso'];
+        $review['rm'] = $time;
+        $review['rmEpochUs'] = sprintf('%.0f', $time * 1000000);
+        ivr_reposition_notes($review);
         break;
     case 'mark-aur':
         if (!in_array($review['status'], ['active', 'completed'], true)) ivr_json(['ok' => false, 'error' => ['code' => 'invalid_state', 'message' => 'Start review before marking AUR.']], 409);
@@ -207,7 +229,28 @@ switch ($action) {
         break;
     case 'annotate':
         if (!in_array($review['status'], ['completed', 'resolved_without_review'], true)) ivr_json(['ok' => false, 'error' => ['code' => 'invalid_state', 'message' => 'Finalize or resolve the request before post-review annotation.']], 409);
-        $review['annotation'] = array_merge($review['annotation'], (array) ($body['annotation'] ?? []), ['updatedAt' => $now['iso']]);
+        $annotation = (array) ($body['annotation'] ?? []);
+        try {
+            $requestTime = array_key_exists('requestTime', $annotation) ? ivr_annotation_time($annotation['requestTime'], (float) $review['rm']) : $review['rm'];
+            $actionTime = array_key_exists('actionTime', $annotation)
+                ? ($annotation['actionTime'] === '' ? null : ivr_annotation_time($annotation['actionTime'], (float) ($review['aur'] ?? $review['rm'])))
+                : $review['aur'];
+        } catch (InvalidArgumentException $error) {
+            ivr_json(['ok'=>false,'error'=>['code'=>'invalid_marker_time','message'=>$error->getMessage()]], 400);
+        }
+        if (abs($requestTime - $review['rm']) > 0.000001) {
+            $review['annotation']['repositionedFrom'] ??= [];
+            array_unshift($review['annotation']['repositionedFrom'], $review['rm']);
+            $review['rm'] = $requestTime;
+            $review['rmEpochUs'] = sprintf('%.0f', $requestTime * 1000000);
+        }
+        if ($actionTime !== $review['aur']) {
+            if ($review['aur'] !== null) $review['aurHistory'][] = ['aur'=>$review['aur'],'replacedAt'=>$now['epochSeconds'],'replacedAtEpochUs'=>$now['epochUs']];
+            $review['aur'] = $actionTime;
+        }
+        unset($annotation['repositionedFrom']); // Marker history belongs to the server.
+        $review['annotation'] = array_merge($review['annotation'], $annotation, ['updatedAt' => $now['iso']]);
+        ivr_reposition_notes($review);
         break;
     default:
         ivr_json(['ok' => false, 'error' => ['code' => 'invalid_action', 'message' => 'Unsupported review action.']], 400);

@@ -329,7 +329,7 @@
 .request-mark.chung { background: #034d93; color: #034d93; }
 .request-mark.hong { background: #8c1025; color: #8c1025; }
 .request-mark.selected { outline: 2px solid currentColor; outline-offset: 2px; }
-.request-mark.locked { cursor: not-allowed; opacity: 0.5; }
+.request-mark.locked { cursor: ew-resize; opacity: 0.5; }
 .aur-connector {
   position: absolute;
   top: 19px;

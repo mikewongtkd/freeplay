@@ -3,9 +3,11 @@
     'ring' => $ring,
     'match' => $matchRequestError === null && $requestedMatchNumber !== '' ? $requestedMatchNumber : null,
     'round' => $requestedRound ?? 1,
+    'request' => $matchRequestError === null ? ($requestedReviewId ?? null) : null,
+    'requestError' => $requestLinkError ?? null,
     'matchRequestError' => $matchRequestError,
     'config' => $config,
-], JSON_UNESCAPED_SLASHES) ?>;</script>
+], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
 <script src="/vendor/jquery/3.7.1/jquery.min.js"></script>
 <script src="/vendor/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
 <?php if ($matchRequestError !== null): ?>

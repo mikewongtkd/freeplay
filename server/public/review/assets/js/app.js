@@ -1,3 +1,5 @@
+import {fillAnnotationTimes} from "./annotation-times.js";
+import { installMarkerDrag } from "./marker-drag.js";
 import { matchChoice, matchRoundPhase } from "./match-inputs.js";
 import { roundController } from "./round-controller.js";
 import { parseReason, requestReason, updateRequestReasons, updateRequestReasonDetails, fillAnnotationReasons, updateAnnotationReasonDetails, annotationReason } from "./request-reasons.js";
@@ -479,8 +481,8 @@ function renderReview() {
   $("#requestMatchRound").val(state.match?.round || 1);
   $("#requestDivInfo").text([state.match?.division, state.match?.stage].filter(Boolean).join(" · "));
   $("#deleteButton")
-    .toggleClass("d-none", !has || final)
-    .prop("disabled", !has || final);
+    .toggleClass("d-none", !has || review?.status === "completed")
+    .prop("disabled", !has || review?.status === "completed");
   $("#formalResults").toggleClass("d-none", !active);
   $("#annotationSection").toggleClass("d-none", !final);
   $("#reviewClock").toggleClass("d-none", !active);
@@ -1061,10 +1063,12 @@ async function bootstrapApp() {
         window.FREEPLAY_IVR?.ring || 1,
         window.FREEPLAY_IVR?.match || null,
         window.FREEPLAY_IVR?.round || 1,
+        window.FREEPLAY_IVR?.request || null,
       ),
       model = data.match;
     serverClock.anchor(model.timeline.liveEdge, "bootstrap");
     state.ring = model.ring;
+    state.timezone = data.timezone;
     state.match = model.match;
     state.orphanAurs = data.orphanAurs || [];
     state.round = model.match.round;
@@ -1096,6 +1100,12 @@ async function bootstrapApp() {
     subscribe(renderForChange);
     notificationController.install();
     renderInitial();
+    if (window.FREEPLAY_IVR?.request) {
+      if (!reviewController.openRequest(window.FREEPLAY_IVR.request))
+        toast("The requested review is no longer available.", "warning");
+    } else if (window.FREEPLAY_IVR?.requestError) {
+      toast(window.FREEPLAY_IVR.requestError, "warning");
+    }
     syncRealMedia("show-mcv");
     installKeyboard();
     installScvWheelControls();
@@ -1118,6 +1128,12 @@ async function bootstrapApp() {
     });
     $("#cameraSelect").on("change", function () {
       cameraController.showCamera(Number(this.value));
+    });
+    installMarkerDrag(document.getElementById("timeline"), {
+      positionFromEvent: event => timelineController.positionFromEvent(event),
+      moveRequest: (id, time, previous) => reviewController.moveRequest(id, time, previous),
+      onError: error => toast(error.message, "warning"),
+      onFinish: () => timelineController.renderAnnotations(),
     });
     $("#timeline").on("click", async function (event) {
       if ($(event.target).closest("button").length) return;
@@ -1236,9 +1252,7 @@ async function bootstrapApp() {
 function fillAnnotation() {
   const review = selectedReview();
   if (!review) return;
-  $("#annotationMatch").val(state.match.number);
-  $("#annotationRound").val(state.round);
-  $("#annotationActionTime").val(formatTime(review.aur ?? review.rm));
+  fillAnnotationTimes(review, state.timezone);
   $("#annotationIdentity").val(
     `${review.side === "chung" ? "Chung" : "Hong"} · ${originLabels[review.origin]}`,
   );

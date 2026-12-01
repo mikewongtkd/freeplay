@@ -19,6 +19,9 @@ The bottom timeline labels show elapsed minutes:seconds from the timeline start 
 
 The saved RM is a dark blue line for Chung or dark red for Hong. Request names are R001, R002, and so on in database creation order across rings. Deleting a request does not reuse its number.
 
+Drag a Review Marker along the timeline to correct its request time. Each move persists immediately without changing the formal review start time, result, or AUR. Notes retain a single `Repositioned from: x, y, z` line, with previous positions ordered newest to oldest and formatted in the configured server timezone. Concurrent moves based on an outdated marker position are rejected; refresh before retrying.
+
+
 ## 3. Working with the Review Queue
 
 Each ring can have one active formal review. Finish or delete the active review before starting another. Opening an older pending request from the queue or its RM starts its review. Selecting a completed request opens it for inspection or annotation.
@@ -115,15 +118,17 @@ The annotation reason dropdown uses the same origin/type-specific lists as the d
 
 Existing annotation values populate the jury, reason, Gam-jeom, explanation, and notes fields. Without a saved annotation reason, the form uses the request's first issue; without a saved jury, it defaults to “Prototype Operator.” Unsaved working notes can supply the initial notes value.
 
+The annotation dialog shows the review request name, match number, and round as read-only fields. Request time and Action time are editable time inputs in the configured server timezone. Saving updates the corresponding database markers while preserving their existing local calendar dates. An empty Action time means no AUR; entering a time creates or moves it, and clearing it removes it. Changing Request time retains the previous position in the repositioning history.
+
 Saving annotation does not restart the response clock or change the formal result. It merges submitted annotation fields into the request and records an update timestamp. The annotation reason is stored separately from the original request reason shown in Review Summary.
 
 ### Limitation on returning at a later date
 
 The interactive review API stores requests, AURs and their movement history, decisions, annotations, and audit events in SQLite. Reopening the same ring and match/round restores saved requests, including completed reviews available for annotation. Writes serialize across operators; only one formal review may be active per ring. Clients refresh to see changes made by other operators.
 
-The Reviews report reads these same records and offers **Open match in IVR**. This opens a match and round rather than selecting a specific review; choose the review from the queue before completing its annotation. There is still no dedicated later-date recovery/import workflow for archived databases: the review app must point to the writable database containing the records, and playback depends on the corresponding videos remaining available.
+The Reviews report reads these same records and offers **Edit IVR Report** for finalized requests, using the same IVR annotation modal as the review app; saved reasons, jury, explanation, and notes are stored in `ivr_review_annotations` and shown in the report, and **Review**. The Review link opens the request and places the playback cursor at its AUR, or its Review Marker if no AUR exists, without starting formal review. Direct links support `index.php?request=r001` (case insensitive), optionally scoped by `ring`, `match`, and `round`; the server resolves the request’s context when omitted. A full public request ID is also accepted. Unknown or ambiguous names show a warning and do not select a request. There is still no dedicated later-date recovery/import workflow for archived databases: the review app must point to the writable database containing the records, and playback depends on the corresponding videos remaining available.
 
-Existing PHP session records are not automatically imported. Retain any needed historical session data before retiring that deployment. Deleted requests are retained as cancelled records with audit history and removed from the interactive queue. The former prototype reset action is disabled for persistent records.
+Existing PHP session records are not automatically imported. Retain any needed historical session data before retiring that deployment. Deleting an open request cancels it and removes it from the interactive queue. Cancelled and Resolved without Review requests can be permanently deleted using **Delete Request** in the Reviews report; resolved requests can also be deleted from the review app. Permanent deletion removes the request, its decision, annotation, audit events, and attached orphan history, and clears links from other requests. The former prototype reset action is disabled for persistent records.
 
 ## Implementation references
 
@@ -142,5 +147,5 @@ Existing PHP session records are not automatically imported. Retain any needed h
 - `public/review/includes/api-common.php`: SQLite initialization and selected/active review identities.
 - `public/review/includes/review-store.php`: transactional review persistence, orphan adoption, and audit history.
 - `public/review/includes/review-schema.php`: idempotent additive orphan-table initialization for existing databases.
-- `public/review/report.php`: database-backed review report and match links.
+- `public/review/report.php`: database-backed review report and request links.
 - `deploy/db/schema.sql`: database schema shared by the interactive review API and reports.

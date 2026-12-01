@@ -7,6 +7,33 @@ $requestedMatchNumber = trim((string) ($_GET['match'] ?? ''));
 $roundValue = filter_input(INPUT_GET, 'round', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 $requestedRound = $roundValue === false || $roundValue === null ? 1 : $roundValue;
 $matchRequestError = null;
+$requestedReviewId = null;
+$requestLinkError = null;
+$requestedReviewName = trim((string) ($_GET['request'] ?? ''));
+if ($requestedReviewName !== '') {
+    require_once __DIR__ . '/includes/api-common.php';
+    require_once __DIR__ . '/includes/request-link.php';
+    try {
+        $request = ivr_request_link(ivr_db(), $requestedReviewName,
+            isset($_GET['ring']) ? $ring : null,
+            $requestedMatchNumber !== '' ? $requestedMatchNumber : null,
+            isset($_GET['round']) ? $requestedRound : null);
+        if ($request === null) {
+            $requestLinkError = 'The requested review was not found.';
+        } else {
+            $requestedReviewId = $request['public_id'];
+            $ring = (int) $request['ring_number'];
+            if ($request['match_number'] !== null) {
+                $requestedMatchNumber = $request['match_number'];
+                $requestedRound = (int) $request['round_number'];
+            }
+        }
+    } catch (Throwable $error) {
+        error_log('FreePlay review link: ' . $error->getMessage());
+        $requestLinkError = $error instanceof InvalidArgumentException ? $error->getMessage() : 'The requested review could not be loaded.';
+    }
+}
+
 
 if ($requestedMatchNumber !== '') {
     require_once __DIR__ . '/includes/api-common.php';

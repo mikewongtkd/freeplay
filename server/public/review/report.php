@@ -53,7 +53,7 @@ try {
                    r.ring_number, m.match_number, m.round_number,
                    d.result, d.decided_at_epoch_us, d.review_duration_ms,
                    d.quota_outcome, d.recommendations,
-                   a.review_jury, a.explanation, a.notes
+                   a.review_jury, a.reason AS annotation_reason, a.explanation, a.notes
             FROM ivr_review_requests rr
             JOIN ivr_rings r ON r.id = rr.ring_id
             LEFT JOIN ivr_matches m ON m.id = rr.match_id
@@ -142,6 +142,7 @@ require __DIR__ . '/includes/header.php';
             'ring' => (int) $review['ring_number'],
             'match' => $review['match_number'],
             'round' => $round,
+            'request' => preg_replace('/^(R\d+)-\d{6}$/', '$1', (string) $review['public_id']),
         ]);
     ?>
       <article class="card match-list-card">
@@ -152,7 +153,10 @@ require __DIR__ . '/includes/header.php';
             <span class="badge <?= ivr_report_status_class((string) $review['status']) ?>"><?= htmlspecialchars(ucwords(str_replace('_', ' ', (string) $review['status'])), ENT_QUOTES, 'UTF-8') ?></span>
           </div>
           <div class="small text-secondary">Ring <?= (int) $review['ring_number'] ?> · Match <?= htmlspecialchars((string) ($review['match_number'] ?? '—'), ENT_QUOTES, 'UTF-8') ?> · Round <?= $round ?></div>
-          <?php if ($review['match_number'] !== null): ?><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#matchModal" data-match-number="<?= htmlspecialchars((string) $review['match_number'], ENT_QUOTES, 'UTF-8') ?>" data-match-round="<?= $round ?>" data-match-ring="<?= (int) $review['ring_number'] ?>"><i class="fa-solid fa-pen-to-square"></i> Edit Match</button><?php endif; ?>
+          <button class="btn btn-sm btn-outline-secondary d-print-none" type="button" data-bs-toggle="modal" data-bs-target="#annotationModal" data-review-id="<?= htmlspecialchars((string) $review['public_id'], ENT_QUOTES, 'UTF-8') ?>" data-review-ring="<?= (int) $review['ring_number'] ?>" data-timezone="<?= htmlspecialchars(ivr_report_timezone()->getName(), ENT_QUOTES, 'UTF-8') ?>" <?= in_array($review['status'], ['completed','resolved_without_review'], true) ? '' : 'disabled title="Finalize the review before editing its IVR report."' ?>><i class="fa-solid fa-pen-to-square"></i> Edit IVR Report</button>
+          <?php if (in_array($review['status'], ['cancelled','resolved_without_review'], true)): ?>
+          <button class="btn btn-sm btn-outline-danger d-print-none" type="button" data-bs-toggle="modal" data-bs-target="#deleteRequestModal" data-review-id="<?= htmlspecialchars((string) $review['public_id'], ENT_QUOTES, 'UTF-8') ?>" data-review-ring="<?= (int) $review['ring_number'] ?>" data-review-time="<?= htmlspecialchars(ivr_report_time($review['request_mark_epoch_us']), ENT_QUOTES, 'UTF-8') ?>"><i class="fa-solid fa-trash"></i> Delete Request</button>
+          <?php endif; ?>
         </div>
         <div class="card-body">
           <div class="row g-3">
@@ -160,6 +164,12 @@ require __DIR__ . '/includes/header.php';
             <div class="col-md-4"><div class="small text-secondary">Issues</div><div><?= htmlspecialchars(ivr_report_json_list($review['issues_json']), ENT_QUOTES, 'UTF-8') ?></div><div class="small text-secondary mt-2">Cameras reviewed</div><div><?= htmlspecialchars(ivr_report_json_list($review['cameras_reviewed_json']), ENT_QUOTES, 'UTF-8') ?></div></div>
             <div class="col-md-4"><div class="small text-secondary">Result</div><div><?= htmlspecialchars($review['result'] === null ? 'Pending' : ucwords(str_replace('_', ' ', (string) $review['result'])), ENT_QUOTES, 'UTF-8') ?></div><div class="small text-secondary mt-2">Quota outcome</div><div><?= htmlspecialchars($review['quota_outcome'] === null ? '—' : ucwords(str_replace('_', ' ', (string) $review['quota_outcome'])), ENT_QUOTES, 'UTF-8') ?></div></div>
           </div>
+          <?php if ($review['annotation_reason'] || $review['review_jury']): ?>
+          <div class="row g-3 mt-1">
+            <div class="col-md-8"><div class="small text-secondary">IVR report reason</div><div><?= htmlspecialchars((string) ($review['annotation_reason'] ?: '—'), ENT_QUOTES, 'UTF-8') ?></div></div>
+            <div class="col-md-4"><div class="small text-secondary">Review Jury</div><div><?= htmlspecialchars((string) ($review['review_jury'] ?: '—'), ENT_QUOTES, 'UTF-8') ?></div></div>
+          </div>
+          <?php endif; ?>
           <hr>
           <div class="row g-3 small">
             <div class="col-md-4"><span class="text-secondary">Requested:</span><br><?= ivr_report_time($review['request_mark_epoch_us']) ?></div>
@@ -170,15 +180,15 @@ require __DIR__ . '/includes/header.php';
           <div class="alert alert-light border mt-3 mb-0"><strong>Notes:</strong> <?= htmlspecialchars(implode(' · ', array_filter([$review['explanation'], $review['notes'], $review['recommendations']])), ENT_QUOTES, 'UTF-8') ?></div>
           <?php endif; ?>
         </div>
-        <?php if ($reviewUrl !== null): ?><div class="card-footer text-end"><a class="btn btn-sm btn-outline-primary" href="<?= htmlspecialchars($reviewUrl, ENT_QUOTES, 'UTF-8') ?>"><i class="fa-solid fa-video"></i> Open match in IVR</a></div><?php endif; ?>
+        <?php if ($reviewUrl !== null): ?><div class="card-footer text-end d-print-none"><a class="btn btn-sm btn-outline-primary" href="<?= htmlspecialchars($reviewUrl, ENT_QUOTES, 'UTF-8') ?>"><i class="fa-solid fa-video"></i> Review</a></div><?php endif; ?>
       </article>
     <?php endforeach; ?>
     </div>
   <?php endif; ?>
 </main>
-<?php require __DIR__ . '/includes/match-modal.php'; ?>
-<div id="matchEditorToasts" class="toast-container position-fixed bottom-0 end-0 p-3" aria-live="polite"></div>
+<?php require __DIR__ . '/includes/annotation-modal.php'; ?>
+<?php require __DIR__ . '/includes/delete-request-modal.php'; ?>
 <script src="/vendor/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
-<script type="module" src="/review/assets/js/match-editor.js"></script>
+<script type="module" src="/review/assets/js/report-editor.js"></script>
 </body>
 </html>

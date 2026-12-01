@@ -775,3 +775,7 @@
 .scv-active .btn-control {
   min-height: 42px;
 }
+
+/* Request markers can be repositioned with mouse, pen, or touch. */
+.request-mark { cursor: ew-resize; touch-action: none; }
+.request-mark.dragging { z-index: 10; }

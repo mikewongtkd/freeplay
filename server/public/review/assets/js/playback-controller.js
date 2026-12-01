@@ -2,7 +2,8 @@ import { state, notify, update, activeReview, selectedReview, syncSelectedReview
 
 const frame = 1 / 30;
 export function requestPlaybackLimit() {
-  return state.activeReviewId ? undefined : selectedReview()?.rm;
+  const review = selectedReview();
+  return state.activeReviewId || !review ? undefined : Math.max(review.rm, review.aur ?? review.rm);
 }
 
 export function timelineGrowthPaused() {

@@ -46,7 +46,7 @@ final class IvrReviewStore
         return json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
     }
 
-    public function load(int $ring): array
+    public function load(int $ring, ?string $requestedId = null): array
     {
         $this->ring = $ring;
         $records = $this->rows("SELECT q.*,m.match_number,m.round_number,l.public_id AS linked_public_id,
@@ -56,7 +56,7 @@ final class IvrReviewStore
             LEFT JOIN ivr_matches m ON m.id=q.match_id LEFT JOIN ivr_review_requests l ON l.id=q.linked_review_id
             LEFT JOIN ivr_review_decisions d ON d.review_request_id=q.id
             LEFT JOIN ivr_review_annotations a ON a.review_request_id=q.id
-            WHERE r.ring_number=? AND q.status<>'cancelled' ORDER BY q.id", [$ring]);
+            WHERE r.ring_number=? AND (q.status<>'cancelled' OR q.public_id=?) ORDER BY q.id", [$ring,$requestedId]);
         $reviews = [];
         foreach ($records as $q) {
             $history = $q['history_json'] === null ? [] : (json_decode($q['history_json'], true)['after']['aurHistory'] ?? []);
@@ -118,16 +118,27 @@ final class IvrReviewStore
         $this->execute('INSERT INTO ivr_review_audit_events(review_request_id,event_type,occurred_at_epoch_us,data_json) VALUES (?,?,?,?)', [$id,$action,self::us(microtime(true)),self::json($data)]);
     }
 
+    /** Cancelling an open request retains its record. Already cancelled or
+     * resolved-without-review requests can be permanently removed. */
+    public function deleteRequest(string $publicId): bool
+    {
+        $rows = $this->rows('SELECT q.id,q.status FROM ivr_review_requests q JOIN ivr_rings r ON r.id=q.ring_id WHERE q.public_id=? AND r.ring_number=?', [$publicId,$this->ring]);
+        if (!$rows) return false;
+        $row = $rows[0];
+        if (in_array($row['status'], ['cancelled','resolved_without_review'], true)) {
+            $this->execute('DELETE FROM ivr_orphan_aur_history WHERE review_request_id=?', [$row['id']]);
+            $this->execute('DELETE FROM ivr_review_requests WHERE id=?', [$row['id']]);
+        } else {
+            $this->execute("UPDATE ivr_review_requests SET status='cancelled',updated_at=CURRENT_TIMESTAMP WHERE id=?", [$row['id']]);
+            $this->audit((int) $row['id'], 'delete-request', ['previousStatus'=>$row['status'],'status'=>'cancelled']);
+        }
+        return true;
+    }
+
     public function save(array $reviews, array $orphans, string $action): void
     {
         if ($this->writing) {
             $old = array_column($this->original, null, 'id');
-            $current = array_column($reviews, null, 'id');
-            foreach ($old as $publicId=>$before) if (!isset($current[$publicId])) {
-                $id = (int) $this->rows('SELECT id FROM ivr_review_requests WHERE public_id=?', [$publicId])[0]['id'];
-                $this->execute("UPDATE ivr_review_requests SET status='cancelled',updated_at=CURRENT_TIMESTAMP WHERE id=?", [$id]);
-                $this->audit($id, 'delete-request', ['before'=>$before,'status'=>'cancelled']);
-            }
             foreach ($reviews as $review) {
                 $before = $old[$review['id']] ?? null;
                 if ($before === $review) continue;
@@ -142,8 +153,8 @@ final class IvrReviewStore
                     $this->execute('INSERT INTO ivr_review_requests(public_id,ring_id,match_id,linked_review_id,side,origin,issue_type,reason,issues_json,status,request_mark_epoch_us,review_start_epoch_us,aur_epoch_us) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
                         [$review['id'],$match['ring_id'],$match['id'],$linked,$review['side'],$review['origin'],$review['issueType'],$review['reason'],self::json($review['issues']),$review['status'],self::us($review['rm']),self::us($review['rst']),self::us($review['aur'])]);
                 } else {
-                    $this->execute('UPDATE ivr_review_requests SET linked_review_id=?,origin=?,issue_type=?,reason=?,issues_json=?,status=?,review_start_epoch_us=?,aur_epoch_us=?,updated_at=CURRENT_TIMESTAMP WHERE public_id=?',
-                        [$linked,$review['origin'],$review['issueType'],$review['reason'],self::json($review['issues']),$review['status'],self::us($review['rst']),self::us($review['aur']),$review['id']]);
+                    $this->execute('UPDATE ivr_review_requests SET linked_review_id=?,origin=?,issue_type=?,reason=?,issues_json=?,status=?,request_mark_epoch_us=?,review_start_epoch_us=?,aur_epoch_us=?,updated_at=CURRENT_TIMESTAMP WHERE public_id=?',
+                        [$linked,$review['origin'],$review['issueType'],$review['reason'],self::json($review['issues']),$review['status'],self::us($review['rm']),self::us($review['rst']),self::us($review['aur']),$review['id']]);
                 }
                 $id = (int) $this->rows('SELECT id FROM ivr_review_requests WHERE public_id=?', [$review['id']])[0]['id'];
                 if ($review['result'] !== null) $this->execute('INSERT INTO ivr_review_decisions(review_request_id,result,decided_at_epoch_us,review_duration_ms) VALUES (?,?,?,?) ON CONFLICT(review_request_id) DO UPDATE SET result=excluded.result,decided_at_epoch_us=excluded.decided_at_epoch_us,review_duration_ms=excluded.review_duration_ms,updated_at=CURRENT_TIMESTAMP',

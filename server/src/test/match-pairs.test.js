@@ -136,7 +136,7 @@ test('match upsert keeps ID across date/ring changes and creates new rounds rega
   assert.match(matchesHtml,/match-editor\.js/);
   assert.match(matchesHtml,/<td class="text-end d-print-none">/);
   assert.match(matchesHtml,/<th class="d-print-none">/);
-  const reportPage=await fetch(`http://127.0.0.1:${port}/review/report.php`);assert.match(await reportPage.text(),/data-match-number="CUSTOM"/);
+  const reportPage=await fetch(`http://127.0.0.1:${port}/review/report.php`);const reportHtml=await reportPage.text();assert.match(reportHtml,/Edit IVR Report/);assert.match(reportHtml,/data-review-id=/);assert.equal((reportHtml.match(/id="annotationModal"/g)||[]).length,1);assert.doesNotMatch(reportHtml,/id="matchModal"/);
   const reportEdited=await save({matchNumber:'CUSTOM',chungName:'Edited competitor'});
   assert.equal(reportEdited.status,200,JSON.stringify(reportEdited.json));assert.equal(reportEdited.json.data.match.id,900);
   assert.equal(reportEdited.json.data.match.status,'completed');assert.equal(reportEdited.json.data.match.recordingEnd,1795824060);

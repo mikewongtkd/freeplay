@@ -120,7 +120,8 @@ test('delete request requires confirmation and updates the server-backed review 
   const app = read('assets/js/app.js');
   const controller = read('assets/js/review-controller.js');
   const mock = read('assets/js/mock-server.js');
-  const modals = read('includes/modals.php');
+  const modals = read('includes/delete-request-modal.php');
+  assert.match(read('includes/modals.php'), /delete-request-modal\.php/);
   assert.match(app, /case "delete-request"/);
   assert.match(app, /confirmRequestDeletion\(review\)/);
   assert.match(controller, /async deleteRequest\(\)/);

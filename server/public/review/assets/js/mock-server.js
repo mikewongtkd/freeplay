@@ -20,7 +20,7 @@ async function request(path, options = {}) {
 }
 
 export const mockServer = {
-  async bootstrap(ring, matchNumber = null, round = 1) {
+  async bootstrap(ring, matchNumber = null, round = 1, requestId = null) {
     const matchQuery = new URLSearchParams({ ring: String(ring) });
     if (matchNumber) {
       matchQuery.set("match", matchNumber);
@@ -29,13 +29,14 @@ export const mockServer = {
     const [match, pssel, reviews] = await Promise.all([
       request(`match.php?${matchQuery.toString()}`),
       request(`pssel.php?ring=${encodeURIComponent(ring)}`),
-      request(`review.php?ring=${encodeURIComponent(ring)}`),
+      request(`review.php?ring=${encodeURIComponent(ring)}${requestId ? `&request=${encodeURIComponent(requestId)}` : ""}`),
     ]);
     return {
       match: match.data,
       scenarios: match.scenarios,
       psselEvents: pssel.data.events,
       reviews: reviews.data.reviews,
+      timezone: reviews.data.timezone,
       orphanAurs: reviews.data.orphanAurs || [],
       workflow: reviews.data.workflow,
     };

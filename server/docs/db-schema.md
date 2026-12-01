@@ -55,7 +55,7 @@ The match editor and review API share SQLite as their authoritative store. Reque
 
 `ivr_orphan_aur_history` has an autoincrement integer `id`, required `match_id` (delete cascade), nullable `review_request_id` (delete set null), `event_type`, `occurred_at_epoch_us`, and valid JSON `data_json`. Its `(match_id,id)` index orders history. Created, moved, and attached events survive removal of the current orphan on adoption. Adoption links unattached history to the request in the same transaction as inserting the request and deleting the orphan.
 
-Review API mutations use `BEGIN IMMEDIATE`. Removing a request sets its status to `cancelled` rather than deleting its decisions or audit history. Public request numbers derive from the autoincrement request sequence across rings and are never reused by the API.
+Review API mutations use `BEGIN IMMEDIATE`. Removing an open request sets its status to `cancelled`. Cancelled and `resolved_without_review` requests may then be permanently deleted; their decisions, annotations, audit events, and attached orphan history are removed, while linked requests remain with null references. Public request numbers derive from the autoincrement request sequence across rings and are never reused by the API.
 
 ## Initialization and migration behavior
 
