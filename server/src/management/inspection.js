@@ -56,7 +56,7 @@ function inspect(db, {root, videoDir, limit = 1000, onProgress = () => {}}) {
     ['gop_index', 'SELECT id,start_time_epoch_us,end_time_epoch_us FROM gop_index WHERE end_time_epoch_us<start_time_epoch_us OR CAST(end_pts_us AS INTEGER)<CAST(start_pts_us AS INTEGER)', 'invalid_gop_time', 'error', 'Inspect server timestamps and stream-relative PTS separately.'],
     ['cameras', 'SELECT group_concat(id) AS id,ring,camera,count(*) AS n FROM cameras WHERE ring IS NOT NULL AND camera IS NOT NULL GROUP BY ring,camera HAVING count(*)>1', 'duplicate_camera_identity', 'warning', 'Resolve logical ring/camera identity; cameras are shared parents.'],
     ['ivr_matches', "SELECT id,status FROM ivr_matches WHERE status IN ('active','paused')", 'unclosed_match', 'warning', 'Confirm whether this is a live match or a stale historical record.'],
-    ['ivr_review_requests', "SELECT id,status FROM ivr_review_requests WHERE status IN ('selected','active')", 'unclosed_review', 'warning', 'Confirm status against the session-based review workflow.'],
+    ['ivr_review_requests', "SELECT id,status FROM ivr_review_requests WHERE status IN ('selected','active')", 'unclosed_review', 'warning', 'Confirm status against the persistent review workflow.'],
     ['ivr_review_requests', 'SELECT q.id,q.ring_id,m.ring_id AS match_ring FROM ivr_review_requests q JOIN ivr_matches m ON m.id=q.match_id WHERE q.ring_id<>m.ring_id', 'review_ring_mismatch', 'error', 'Resolve review/match ring assignments before extraction.'],
     ['ivr_matches', 'SELECT m.id,r.tournament_id,c.tournament_id AS competitor_tournament FROM ivr_matches m JOIN ivr_rings r ON r.id=m.ring_id JOIN ivr_competitors c ON c.id IN (m.chung_competitor_id,m.hong_competitor_id) WHERE c.tournament_id<>r.tournament_id', 'cross_tournament_competitor', 'error', 'Resolve competitor assignments before extraction.'],
   ];
@@ -110,6 +110,7 @@ function datePreview(db, interval) {
   }
   const required = ['cameras','sessions','files','gop_index','codec_configurations','statistics','events','configuration','test_runs','test_results','ivr_tournaments','ivr_rings','ivr_ring_cameras','ivr_competitors','ivr_matches','ivr_review_requests','ivr_review_decisions','ivr_review_annotations','ivr_review_audit_events'];
   for (const name of required) if (!all[name]) throw new Error(`Unsupported schema: missing ${name}`);
+  for (const name of ['ivr_orphan_aurs','ivr_orphan_aur_history']) if (all[name]) required.push(name);
   const selected = Object.fromEntries(required.map(name => [name, new Set()]));
   const ambiguous = []; const boundaryDependencies = [];
   const key = (table, row) => table === 'ivr_ring_cameras' ? `${row.ring_id}:${row.camera_id}` : row.id;
@@ -150,11 +151,14 @@ function datePreview(db, interval) {
     } else ambiguous.push({table:'ivr_matches', id:match.id, reason:'Match dates cannot be established from match bounds.'});
   }
   for (const review of all.ivr_review_requests) if (inside(review.request_mark_epoch_us)) add('ivr_review_requests', review);
+  for (const row of all.ivr_orphan_aurs || []) if (inside(row.aur_epoch_us)) add('ivr_orphan_aurs', row);
+  for (const row of all.ivr_orphan_aur_history || []) if (inside(row.occurred_at_epoch_us)) add('ivr_orphan_aur_history', row);
   for (const row of all.configuration) add('configuration', row);
   let changed = true;
   while (changed) {
     const before = Object.values(selected).reduce((n,s) => n+s.size, 0);
     for (const row of all.ivr_review_requests) if (selected.ivr_matches.has(row.match_id)) add('ivr_review_requests', row);
+    for (const table of ['ivr_orphan_aurs','ivr_orphan_aur_history']) for (const row of all[table] || []) if (selected.ivr_matches.has(row.match_id)) add(table, row);
     for (const table of ['ivr_review_decisions','ivr_review_annotations','ivr_review_audit_events']) {
       for (const row of all[table]) if (selected.ivr_review_requests.has(row.review_request_id)) add(table, row);
     }

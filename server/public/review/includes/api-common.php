@@ -25,6 +25,8 @@ function ivr_db(): PDO
     $matchColumns = array_column($pdo->query('PRAGMA table_info(ivr_matches)')->fetchAll(), 'name');
     if (!in_array('referee', $matchColumns, true)) $pdo->exec('ALTER TABLE ivr_matches ADD COLUMN referee TEXT');
     if (!in_array('review_jury', $matchColumns, true)) $pdo->exec('ALTER TABLE ivr_matches ADD COLUMN review_jury TEXT');
+    require_once __DIR__ . "/review-schema.php";
+    ivr_review_schema($pdo);
     return $pdo;
 }
 
@@ -51,21 +53,6 @@ function ivr_ring(): int
 {
     $ring = filter_input(INPUT_GET, 'ring', FILTER_VALIDATE_INT) ?: 1;
     return max(1, min(14, $ring));
-}
-
-function ivr_session_start(): void
-{
-    if (session_status() !== PHP_SESSION_ACTIVE) {
-        session_name('freeplay_ivr_prototype');
-        session_start();
-    }
-    $_SESSION['ivr_reviews_by_ring'] ??= [];
-}
-
-function &ivr_ring_reviews(int $ring): array
-{
-    $_SESSION['ivr_reviews_by_ring'][$ring] ??= [];
-    return $_SESSION['ivr_reviews_by_ring'][$ring];
 }
 
 function ivr_review_workflow(array $reviews): array

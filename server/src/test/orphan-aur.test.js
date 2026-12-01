@@ -21,16 +21,20 @@ test('orphan controller scopes marks to match/round, restores them and supports 
   state.match={number:'101',round:1};assert.equal(orphanAur().aur,100);
 });
 
-test('session API permits one orphan per match/round, requires move confirmation and attaches the next RM',async t=>{
+test('database API permits one orphan per match/round, requires move confirmation and attaches the next RM',async t=>{
   const php=process.env.FREEPLAY_PHP||(fs.existsSync('/opt/homebrew/bin/php')?'/opt/homebrew/bin/php':'php');
   if(spawnSync(php,['-v']).error){t.skip('PHP unavailable');return;}
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'freeplay-orphan-'));
+  const database=path.join(dir,'freeplay.sqlite');
+  const initialized=spawnSync(php,['-r',"$db=new PDO('sqlite:'.$argv[1]);$db->exec(file_get_contents($argv[2]));$db->exec('DROP TABLE ivr_orphan_aur_history; DROP TABLE ivr_orphan_aurs');",database,path.join(root,'deploy/db/schema.sql')],{encoding:'utf8'});assert.equal(initialized.status,0,initialized.stderr);
   const net=require('node:net'),listener=net.createServer();await new Promise((resolve,reject)=>{listener.once('error',reject);listener.listen(0,'127.0.0.1',resolve);});const port=listener.address().port;await new Promise(resolve=>listener.close(resolve));
-  const server=spawn(php,['-d','session.save_path='+dir,'-S','127.0.0.1:'+port,'-t',path.join(root,'public')],{stdio:['ignore','ignore','pipe']});let logs='';server.stderr.on('data',chunk=>logs+=chunk);
+  const server=spawn(php,['-d','session.save_path='+dir,'-S','127.0.0.1:'+port,'-t',path.join(root,'public')],{stdio:['ignore','ignore','pipe'],env:{...process.env,FREEPLAY_DB:database,FREEPLAY_SCHEMA:path.join(root,'deploy/db/schema.sql')}});let logs='';server.stderr.on('data',chunk=>logs+=chunk);
   t.after(async()=>{server.kill();if(server.exitCode===null)await new Promise(resolve=>server.once('exit',resolve));fs.rmSync(dir,{recursive:true,force:true});});
   const url=`http://127.0.0.1:${port}/review/api/review.php`;let first;
   for(let i=0;i<60;i++){try{first=await fetch(url+'?ring=1');break;}catch{await new Promise(resolve=>setTimeout(resolve,50));}}assert.ok(first,logs);
-  const cookie=first.headers.get('set-cookie').split(';')[0];
+  assert.equal(first.status,200,logs);
+  assert.equal(first.headers.get('set-cookie'),null);
+  const cookie='unrelated-client=1';
   const post=async body=>{const response=await fetch(url,{method:'POST',headers:{Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify({ring:1,...body})});return {status:response.status,json:await response.json()};};
   const mark={action:'mark-orphan-aur',matchNumber:'101',round:1,time:100};
   let result=await post(mark);assert.equal(result.status,200);assert.equal(result.json.data.reviews.length,0);assert.equal(result.json.data.orphanAurs.length,1);
@@ -45,9 +49,28 @@ test('session API permits one orphan per match/round, requires move confirmation
   result=await post({action:'create-request',matchNumber:'101',round:1,side:'hong',timestamp:130});assert.equal(result.status,200);
   assert.equal(result.json.data.review.rm,130);assert.equal(result.json.data.review.aur,110);assert.equal(result.json.data.review.aurHistory.length,1);
   assert.equal(result.json.data.orphanAurs.length,1);assert.equal(result.json.data.orphanAurs[0].round,2);
-  result=await post({...mark,ring:2});assert.equal(result.status,200);assert.equal(result.json.data.orphanAurs.length,2);
-  result=await post({action:'reset',ring:2});assert.equal(result.json.data.orphanAurs.length,1);
-  result=await post({action:'reset'});assert.equal(result.json.data.orphanAurs.length,0);
+  assert.equal((await post({...mark,ring:2})).status,409);
+  result=await post({...mark,ring:2,matchNumber:'202'});assert.equal(result.status,200);assert.equal(result.json.data.orphanAurs.length,1);
+  assert.equal((await post({action:'reset',ring:2})).status,409);
+  const secondClient=await fetch(url+'?ring=1');const shared=await secondClient.json();assert.equal(shared.data.reviews.length,2);assert.equal(shared.data.orphanAurs.length,1);
+  const reviewId=shared.data.reviews.find(review=>review.matchNumber==='201').id;
+  assert.equal((await post({action:'start',reviewId})).status,200);
+  assert.equal((await post({action:'create-request',matchNumber:'201',round:1,startImmediately:true})).status,409);
+  assert.equal((await post({action:'mark-aur',reviewId,time:-1})).status,400);
+  assert.equal((await post({action:'mark-aur',reviewId,time:120})).status,200);
+  assert.equal((await post({action:'set-result',reviewId,result:'accepted'})).status,200);
+  assert.equal((await post({action:'annotate',reviewId,annotation:{reviewJury:'Jury',reason:'PSS test',notes:'Persistent note'}})).status,200);
+  const read=await (await fetch(url+'?ring=1')).json();const saved=read.data.reviews.find(review=>review.id===reviewId);assert.equal(saved.result,'accepted');assert.equal(saved.annotation.notes,'Persistent note');
+  const verify=spawnSync(php,['-r',`$db=new PDO('sqlite:'.$argv[1]);echo json_encode(['decisions'=>$db->query('SELECT count(*) FROM ivr_review_decisions')->fetchColumn(),'annotations'=>$db->query('SELECT count(*) FROM ivr_review_annotations')->fetchColumn(),'attached'=>$db->query("SELECT count(*) FROM ivr_orphan_aur_history WHERE review_request_id IS NOT NULL")->fetchColumn(),'foreignKeys'=>$db->query('PRAGMA foreign_key_check')->fetchAll()]);`,database],{encoding:'utf8'});assert.equal(verify.status,0,verify.stderr);const counts=JSON.parse(verify.stdout);assert.equal(counts.decisions,1);assert.equal(counts.annotations,1);assert.equal(counts.attached,3);assert.deepEqual(counts.foreignKeys,[]);
+  const fresh=spawnSync(php,['-r',`require $argv[2];$db=new PDO('sqlite:'.$argv[1]);$db->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE,PDO::FETCH_ASSOC);$store=new IvrReviewStore($db,false);echo json_encode(['reviews'=>$store->load(1),'orphans'=>$store->orphans(1)]);$store->rollback();`,database,path.join(root,'public/review/includes/review-store.php')],{encoding:'utf8'});assert.equal(fresh.status,0,fresh.stderr);const restored=JSON.parse(fresh.stdout);assert.equal(restored.reviews.find(review=>review.id===reviewId).annotation.notes,'Persistent note');assert.equal(Object.values(restored.orphans)[0].round,2);
+  assert.equal((await post({action:'delete-request',reviewId})).status,200);
+  assert.equal((await post({action:'resolve-without-review',reviewId:shared.data.reviews.find(review=>review.matchNumber==='101').id})).status,200);
+  result=await post({action:'create-request',matchNumber:'201',round:1,timestamp:150});assert.match(result.json.data.review.id,/^R003-/);
+  const slash={action:'mark-orphan-aur',matchNumber:'101/redo',round:1,time:160};assert.equal((await post(slash)).status,200);
+  result=await post({...slash,time:170,replace:true,expectedVersion:1});assert.equal(result.status,200);assert.equal(result.json.data.orphanAurs.find(aur=>aur.matchNumber==='101/redo').version,2);
+  result=await post({action:'create-request',matchNumber:slash.matchNumber,round:1,timestamp:180});assert.equal(result.status,200);assert.equal(result.json.data.review.aur,170);
+
+
 });
 
 test('another orphan placement confirms moving the existing AUR and cancellation leaves it unchanged',async()=>{

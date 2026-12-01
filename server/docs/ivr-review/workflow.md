@@ -17,7 +17,7 @@ The bottom timeline labels show elapsed minutes:seconds from the timeline start 
 1. When the referee announces the request to the IVR operator, click **Chung** or **Hong**, or press **C** or **H**.
 2. The button press captures server-clock time as RM and pauses playback immediately. The server starts the review, records RST, and starts the response clock. The paused cursor moves to 10 seconds before RM or to round start if the request comes during the first 10 seconds. The timeline scrolls to the playback cursor and pauses growth when the request is made. The displayed range stays fixed during the active review, including during playback. Growth resumes after you save a decision or delete the active review. Camera recording and ingestion continue independently of review playback. The timeline background is light blue for an active Chung review and light red for an active Hong review.
 
-The saved RM is a dark blue line for Chung or dark red for Hong. Request names are R001, R002, and so on in creation order within the ring session. Deleting a request does not reuse its number.
+The saved RM is a dark blue line for Chung or dark red for Hong. Request names are R001, R002, and so on in database creation order across rings. Deleting a request does not reuse its number.
 
 ## 3. Working with the Review Queue
 
@@ -44,7 +44,7 @@ Use **Delete Request** to remove a request before recording a decision.
 
 **Delete Request** requires confirmation and removes the request and its markers. The UI offers deletion for unfinished requests, including an active review; deleting an active review releases its lock and allows timeline growth to resume. Finalized requests have no delete button in the UI.
 
-The Review Queue lists all request statuses, including Pending, Selected, Active, Completed, and Resolved without Review. New requests store their match number and round for filtering; older session requests without these fields are included when their RM is at or after the current timeline start.
+The Review Queue lists all request statuses, including Pending, Selected, Active, Completed, and Resolved without Review. New requests store their match number and round for filtering; older records without these fields are included when their RM is at or after the current timeline start.
 
 **Unselect**, between Previous and Next Review, clears the display selection without moving the cursor. It is disabled when nothing is selected. Unselecting an active review preserves its formal status, response clock, timeline freeze, and lock; the active review remains in Review Summary, and playback remains limited to its RM.
 
@@ -70,7 +70,7 @@ given AUR**. The timeline labels the marker **AUR · RM required**, without a
 connector to an RM. **Back to AUR** (**B**) also works for this pending marker.
 
 There can be at most one orphaned AUR per match number and round in the
-current review session, even if accessed through another ring. Attempting to mark another uses the existing Move/Replace
+database. Markers are loaded for their assigned ring; a match/round belonging to another ring cannot be marked from this ring. Attempting to mark another uses the existing Move/Replace
 AUR confirmation dialog (Enter confirms; Esc cancels). It moves the pending AUR
 and retains replacement history instead of creating another marker. The server
 rejects unconfirmed replacements and stale versions from another tab.
@@ -78,8 +78,7 @@ rejects unconfirmed replacements and stale versions from another tab.
 Creating the next review request for the same match and round creates its RM and
 automatically attaches the pending AUR, preserving history and removing it from
 the orphan list. A request for another match or round does not consume it.
-Orphaned markers survive page reloads while the PHP review session survives;
-they have the same later-date/session-recovery limitations as review requests.
+Orphaned markers persist in SQLite across page reloads, browser sessions, and server restarts. Moving and attaching them records durable history; attachment to a new request is transactional.
 
 If AUR already exists, the UI asks for confirmation before replacing it. The server retains the old AUR and its replacement timestamp in AUR history. A completed review's AUR can be replaced without restarting its response clock. No review-window validation or outside-window warning is applied.
 
@@ -120,11 +119,11 @@ Saving annotation does not restart the response clock or change the formal resul
 
 ### Limitation on returning at a later date
 
-The interactive review API currently stores requests, decisions, AUR history, and annotations in PHP session data, grouped by ring. Returning later depends on that session still retaining the request; durable recovery across sessions or dates is not implemented by this API.
+The interactive review API stores requests, AURs and their movement history, decisions, annotations, and audit events in SQLite. Reopening the same ring and match/round restores saved requests, including completed reviews available for annotation. Writes serialize across operators; only one formal review may be active per ring. Clients refresh to see changes made by other operators.
 
-The Reviews report reads database records and offers **Open match in IVR**, but that link opens a match and round, not a specific review. The session-backed review API does not load the report's database review into the interactive workflow. Therefore, completing annotation at a later date is currently supported only while the original request remains available in the session and selectable in the UI.
+The Reviews report reads these same records and offers **Open match in IVR**. This opens a match and round rather than selecting a specific review; choose the review from the queue before completing its annotation. There is still no dedicated later-date recovery/import workflow for archived databases: the review app must point to the writable database containing the records, and playback depends on the corresponding videos remaining available.
 
-Durable review recovery and annotation across sessions or dates is a forthcoming need, not a currently implemented feature.
+Existing PHP session records are not automatically imported. Retain any needed historical session data before retiring that deployment. Deleted requests are retained as cancelled records with audit history and removed from the interactive queue. The former prototype reset action is disabled for persistent records.
 
 ## Implementation references
 
@@ -140,6 +139,8 @@ Durable review recovery and annotation across sessions or dates is a forthcoming
 - `public/review/assets/js/keyboard-controller.js`: keyboard shortcuts.
 - `public/review/assets/js/server-clock.js`: server-clock anchoring and elapsed client time.
 - `public/review/api/review.php`: review states, request creation/deselection, AUR history, decisions, and annotation validation.
-- `public/review/includes/api-common.php`: session storage and selected/active review identities.
+- `public/review/includes/api-common.php`: SQLite initialization and selected/active review identities.
+- `public/review/includes/review-store.php`: transactional review persistence, orphan adoption, and audit history.
+- `public/review/includes/review-schema.php`: idempotent additive orphan-table initialization for existing databases.
 - `public/review/report.php`: database-backed review report and match links.
-- `deploy/db/schema.sql`: database schema used by the report; interactive review storage remains session-backed.
+- `deploy/db/schema.sql`: database schema shared by the interactive review API and reports.

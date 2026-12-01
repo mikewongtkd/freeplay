@@ -1,8 +1,15 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/../includes/api-common.php';
-ivr_session_start();
-$config = require __DIR__ . '/../config/prototype.php';
+require_once __DIR__ . '/../includes/review-store.php';
+set_exception_handler(function (Throwable $error): void {
+    global $store;
+    if (isset($store)) $store->rollback();
+    if (!$error instanceof InvalidArgumentException) error_log((string) $error);
+    ivr_json(['ok' => false, 'error' => ['code' => 'review_storage_failed', 'message' => $error instanceof InvalidArgumentException ? $error->getMessage() : 'The review database could not complete this request.']], $error instanceof InvalidArgumentException ? 409 : 500);
+});
+if (!in_array($_SERVER['REQUEST_METHOD'], ['GET', 'POST'], true)) ivr_json(['ok' => false, 'error' => ['code' => 'method_not_allowed', 'message' => 'Only GET and POST are supported.']], 405);
+$store = new IvrReviewStore(ivr_db(), $_SERVER['REQUEST_METHOD'] === 'POST');
 
 function &ivr_find_review(array &$reviews, string $id): array
 {
@@ -14,9 +21,10 @@ function &ivr_find_review(array &$reviews, string $id): array
 
 function ivr_review_response(array $reviews, ?array $review = null, ?array $serverTime = null): void
 {
-    global $ring;
+    global $ring, $store, $orphans, $action;
+    $store->save($reviews, $orphans, $action ?? "read");
     $data = ['reviews' => array_values($reviews), 'workflow' => ivr_review_workflow($reviews),
-        'orphanAurs' => array_values($_SESSION['ivr_orphan_aurs'] ?? [])];
+        'orphanAurs' => array_values($orphans)];
     if ($review !== null) $data['review'] = $review;
     if ($serverTime !== null) $data['serverTime'] = $serverTime;
     ivr_json(['ok' => true, 'data' => $data]);
@@ -37,22 +45,19 @@ function ivr_activate_review(array &$review, array $now): void
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $ring = ivr_ring();
-    $reviews =& ivr_ring_reviews($ring);
+    $reviews = $store->load($ring);
+    $orphans = $store->orphans($ring);
     ivr_review_response($reviews);
 }
 
 $body = ivr_body();
 $action = (string) ($body['action'] ?? '');
 $ring = max(1, min(14, (int) ($body['ring'] ?? 1)));
-$reviews =& ivr_ring_reviews($ring);
+$reviews = $store->load($ring);
+$orphans = $store->orphans($ring);
 
 if ($action === 'reset') {
-    $reviews = [];
-    unset($_SESSION['ivr_review_sequences'][$ring]);
-    foreach ($_SESSION['ivr_orphan_aurs'] ?? [] as $key => $orphan) {
-        if (($orphan['ring'] ?? null) === $ring) unset($_SESSION['ivr_orphan_aurs'][$key]);
-    }
-    ivr_review_response($reviews);
+    ivr_json(['ok' => false, 'error' => ['code' => 'reset_disabled', 'message' => 'Persistent review records cannot be reset through the review API.']], 409);
 }
 
 if ($action === 'mark-orphan-aur') {
@@ -62,15 +67,15 @@ if ($action === 'mark-orphan-aur') {
     if ($number === '' || $round === false || $time === false || !is_finite($time) || $time <= 0) {
         ivr_json(['ok' => false, 'error' => ['code' => 'invalid_orphan_aur', 'message' => 'Match, round and a valid AUR time are required.']], 400);
     }
-    $key = json_encode([$number, $round], JSON_THROW_ON_ERROR);
-    $existing = $_SESSION['ivr_orphan_aurs'][$key] ?? null;
+    $key = json_encode([$number, $round], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+    $existing = $orphans[$key] ?? null;
     if ($existing !== null && (empty($body['replace']) || ($body['expectedVersion'] ?? null) !== $existing['version'])) {
         ivr_json(['ok' => false, 'error' => ['code' => 'orphan_aur_exists', 'message' => 'An orphaned AUR already exists. Refresh and confirm moving the existing AUR.']], 409);
     }
     $now = ivr_now();
     $history = $existing['aurHistory'] ?? [];
     if ($existing !== null) $history[] = ['aur' => $existing['aur'], 'replacedAt' => $now['epochSeconds'], 'replacedAtEpochUs' => $now['epochUs']];
-    $_SESSION['ivr_orphan_aurs'][$key] = ['ring' => $ring, 'matchNumber' => $number, 'round' => $round, 'aur' => $time,
+    $orphans[$key] = ['ring' => $ring, 'matchNumber' => $number, 'round' => $round, 'aur' => $time,
         'aurHistory' => $history, 'version' => ($existing['version'] ?? 0) + 1, 'updatedAt' => $now['iso']];
     ivr_review_response($reviews, null, $now);
 }
@@ -91,11 +96,7 @@ if ($action === 'create-request') {
         ivr_json(['ok' => false, 'error' => ['code' => 'invalid_timestamp', 'message' => 'Review request timestamp is invalid.']], 400);
     }
     $requestedEpochUs = sprintf('%.0f', $requestedTimestamp * 1000000);
-    $sequence = (int) ($_SESSION['ivr_review_sequences'][$ring] ?? 0);
-    foreach ($reviews as $existing) {
-        if (preg_match('/^R(\d+)-/', (string) $existing['id'], $matches)) $sequence = max($sequence, (int) $matches[1]);
-    }
-    $_SESSION['ivr_review_sequences'][$ring] = ++$sequence;
+    $sequence = $store->nextSequence();
     $id = 'R' . str_pad((string) $sequence, 3, '0', STR_PAD_LEFT) . '-' . substr($now['epochUs'], -6);
     $hasOpenRequest = ivr_has_status($reviews, ['selected', 'active']);
     $issues = array_values(array_slice(array_filter((array) ($body['issues'] ?? []), 'is_string'), 0, 2));
@@ -112,12 +113,12 @@ if ($action === 'create-request') {
         unset($item);
         ivr_activate_review($review, $now);
     }
-    $orphanKey = json_encode([$review['matchNumber'], $review['round']], JSON_THROW_ON_ERROR);
-    $orphan = $_SESSION['ivr_orphan_aurs'][$orphanKey] ?? null;
+    $orphanKey = json_encode([$review['matchNumber'], $review['round']], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+    $orphan = $orphans[$orphanKey] ?? null;
     if ($orphan !== null) {
         $review['aur'] = $orphan['aur'];
         $review['aurHistory'] = $orphan['aurHistory'];
-        unset($_SESSION['ivr_orphan_aurs'][$orphanKey]);
+        unset($orphans[$orphanKey]);
     }
     $reviews[] = $review;
     ivr_review_response($reviews, $review, $now);
@@ -175,7 +176,9 @@ switch ($action) {
             $review['aurHistory'] ??= [];
             $review['aurHistory'][] = ['aur' => $review['aur'], 'replacedAt' => $now['epochSeconds'], 'replacedAtEpochUs' => $now['epochUs']];
         }
-        $review['aur'] = (float) ($body['time'] ?? $now['epochSeconds']);
+        $time = filter_var($body['time'] ?? $now['epochSeconds'], FILTER_VALIDATE_FLOAT);
+        if ($time === false || !is_finite($time) || $time <= 0) ivr_json(['ok' => false, 'error' => ['code' => 'invalid_timestamp', 'message' => 'A valid AUR time is required.']], 400);
+        $review['aur'] = $time;
         break;
     case 'resolve-without-review':
         if (!in_array($review['status'], ['pending', 'selected'], true)) ivr_json(['ok' => false, 'error' => ['code' => 'invalid_state', 'message' => 'This disposition is available only before Start Review.']], 409);
@@ -207,7 +210,7 @@ switch ($action) {
         $review['annotation'] = array_merge($review['annotation'], (array) ($body['annotation'] ?? []), ['updatedAt' => $now['iso']]);
         break;
     default:
-        ivr_json(['ok' => false, 'error' => ['code' => 'invalid_action', 'message' => 'Unsupported prototype review action.']], 400);
+        ivr_json(['ok' => false, 'error' => ['code' => 'invalid_action', 'message' => 'Unsupported review action.']], 400);
 }
 
 ivr_review_response($reviews, $review, $now);

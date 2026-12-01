@@ -22,7 +22,7 @@ notes
 | Structural source | deploy/db/schema.sql                                          |
 | Runtime database  | FREEPLAY\_DB or /data/freeplay.sqlite                         |
 | Database engine   | SQLite; WAL mode; foreign keys enabled; 5,000 ms busy timeout |
-| Scope             | 19 application tables; SQLite internal tables excluded        |
+| Scope             | 21 application tables; SQLite internal tables excluded        |
 
 **Purpose**
 
@@ -43,17 +43,19 @@ absent.
 | --------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------- |
 | Ingestion/media       | 7          | Camera identity, connections, codec configuration, statistics, recordings, GOP lookup, and replay markers.             |
 | Configuration/testing | 3          | Operational configuration plus test-run and test-result evidence.                                                      |
-| IVR domain            | 9          | Tournament, ring, camera assignment, competitors, matches, review workflow, decisions, annotations, and audit history. |
+| IVR domain            | 11         | Tournament, ring, camera assignment, competitors, matches, review workflow, decisions, annotations, and audit history. |
 
 ## Current implementation boundary
 
-The IVR match editor reads and writes ivr\_matches and its supporting
-tournament/ring/competitor records. The formal review workflow API
-currently stores active review requests in the PHP session
-(freeplay\_ivr\_prototype), not in ivr\_review\_requests or its
-decision, annotation, and audit tables. Those tables therefore represent
-the intended persistence model but are not yet the authoritative live
-workflow store.
+The match editor and review API share SQLite as their authoritative store. Requests, results, annotations, and audit events use the existing review tables. Orphaned AURs use `ivr_orphan_aurs`, with durable events in `ivr_orphan_aur_history`. The API initializes these two additive tables automatically on existing databases; ingestion initialization also creates them from the canonical schema. Existing PHP session data is not imported.
+
+### Orphaned AUR storage
+
+`ivr_orphan_aurs` has an autoincrement integer `id`, required unique `match_id` referencing `ivr_matches` (delete cascade), positive integer `aur_epoch_us`, positive `version`, and `created_at`/`updated_at`. The unique match reference enforces at most one orphan per match/round.
+
+`ivr_orphan_aur_history` has an autoincrement integer `id`, required `match_id` (delete cascade), nullable `review_request_id` (delete set null), `event_type`, `occurred_at_epoch_us`, and valid JSON `data_json`. Its `(match_id,id)` index orders history. Created, moved, and attached events survive removal of the current orphan on adoption. Adoption links unattached history to the request in the same transaction as inserting the request and deleting the orphan.
+
+Review API mutations use `BEGIN IMMEDIATE`. Removing a request sets its status to `cancelled` rather than deleting its decisions or audit history. Public request numbers derive from the autoincrement request sequence across rings and are never reused by the API.
 
 ## Initialization and migration behavior
 
@@ -63,7 +65,7 @@ workflow store.
 
   - public/review/includes/api-common.php opens the same database,
     creates the schema only if ivr\_tournaments is absent, and adds
-    referee/review\_jury to older ivr\_matches tables.
+    referee/review\_jury to older ivr\_matches tables. It also creates the two orphaned AUR tables when absent.
 
   - The schema uses CREATE TABLE/INDEX IF NOT EXISTS. It does not
     version migrations or rebuild existing constraints; additive
@@ -78,7 +80,7 @@ tables.](images/db-schema/entity-relationship-diagram.png
 
 *Figure 1. Logical entity relationships implemented by foreign keys.
 Configuration is standalone; test runs own test
-results.*
+results. The diagram predates the two orphaned AUR tables; their relationships are listed below.*
 
 Each node represents an entity. Each arrow is labeled with the foreign-key
 column on the referencing entity and points to the referenced entity. Primary
@@ -109,6 +111,9 @@ data dictionary.
 | IVR tournament and review | ivr\_review\_decisions     | id                   | ivr\_review\_requests                           | One terminal disposition and quota outcome for a review request.                                            |
 | IVR tournament and review | ivr\_review\_annotations   | id                   | ivr\_review\_requests                           | One post-review explanatory annotation for a review request.                                                |
 | IVR tournament and review | ivr\_review\_audit\_events | id                   | ivr\_review\_requests                           | Append-oriented audit trail for review workflow actions.                                                    |
+
+| IVR tournament and review | ivr_orphan_aurs | id | ivr_matches | One unattached AUR per match/round. |
+| IVR tournament and review | ivr_orphan_aur_history | id | ivr_matches, ivr_review_requests | Orphan creation, movement, and adoption history. |
 
 # 4\. Relationship and lifecycle rules
 
@@ -622,7 +627,7 @@ occurred\_at\_epoch\_us)
 | Time representation    | The schema mixes ISO-like TEXT timestamps with INTEGER epoch-microsecond values and PTS values stored as TEXT. This avoids integer/serialization issues in some paths but requires explicit conversion at API boundaries.                                                      |
 | JSON columns           | Review issues, camera lists, annotations, and audit payloads are TEXT guarded by SQLite json\_valid(). Their internal object/array shapes are application contracts rather than normalized relational constraints.                                                             |
 | State constraints      | IVR status/result/side/origin fields use CHECK constraints. Ingestion state fields are mostly unconstrained, providing compatibility at the cost of weaker database-level validation.                                                                                          |
-| Review persistence gap | The persistence tables are present, but public/review/api/review.php still treats the PHP session as the live review store. Moving to the database requires transactional writes to requests, decisions, annotations, and audit events.                                        |
+| Review persistence gap | The review API persists transactional requests, decisions, annotations, audit events, and orphaned AURs. Historical PHP session records are not automatically migrated.                                        |
 | Migration discipline   | Migrations are additive and embedded in application startup. A numbered migration ledger would make future constraint changes and production upgrades easier to audit and reproduce.                                                                                           |
 
 # 7\. Source-of-truth notes

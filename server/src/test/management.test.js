@@ -72,6 +72,17 @@ test('IVR preview closes linked review parents, nullable match links, and review
   assert.equal(result.counts.ivr_review_audit_events,1);
 });
 
+test('IVR preview retains orphaned markers and adoption history with their match',t=>{
+  const f=fixture(t);if(!f)return;
+  f.db.exec("INSERT INTO ivr_tournaments(id,name) VALUES (1,'Tournament'); INSERT INTO ivr_rings(id,tournament_id,ring_number) VALUES (1,1,1); INSERT INTO ivr_matches(id,ring_id,match_number,round_number) VALUES (1,1,'101',1)");
+  f.db.prepare('INSERT INTO ivr_orphan_aurs(match_id,aur_epoch_us) VALUES (1,?)').run(f.interval.startUs+1);
+  f.db.prepare("INSERT INTO ivr_orphan_aur_history(match_id,event_type,occurred_at_epoch_us) VALUES (1,'created',?)").run(f.interval.startUs-1);
+  const result=datePreview(f.db,f.interval);
+  assert.deepEqual(result.selectedIds.ivr_orphan_aurs,[1]);
+  assert.deepEqual(result.selectedIds.ivr_orphan_aur_history,[1]);
+  assert.deepEqual(result.selectedIds.ivr_matches,[1]);
+});
+
 test('quality differentiates nullable RAM GOPs from invalid disk extents',t=>{
   const f=fixture(t);if(!f)return;
   f.db.exec('UPDATE gop_index SET file_offset=95,file_length=10 WHERE id=1');
