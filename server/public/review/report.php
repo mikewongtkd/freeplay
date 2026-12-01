@@ -10,25 +10,35 @@ $bodyClass = 'ivr-list-body';
 $headerMode = 'report';
 $ring = null;
 $matchNumber = trim((string) ($_GET['match'] ?? ''));
-$ringParameterPresent = array_key_exists('ring', $_GET);
+$round = null;
 $ringValue = filter_input(INPUT_GET, 'ring', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 14]]);
-$parameterError = null;
+$roundValue = filter_input(INPUT_GET, 'round', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+$parameterErrors = [];
 $databaseError = null;
 $tournament = null;
 $tournamentName = 'Current tournament';
 $reviews = [];
 
-if ($ringParameterPresent) {
+if (isset($_GET['ring']) && $_GET['ring'] !== '') {
     if ($ringValue === false || $ringValue === null) {
-        $parameterError = 'The ring parameter must be a number from 1 through 14.';
+        $parameterErrors[] = 'The ring parameter must be a number from 1 through 14.';
     } else {
         $ring = $ringValue;
+    }
+}
+
+if (isset($_GET['round']) && $_GET['round'] !== '') {
+    if ($roundValue === false || $roundValue === null) {
+        $parameterErrors[] = 'The round parameter must be a positive integer.';
+    } else {
+        $round = $roundValue;
     }
 }
 
 $contextParts = [];
 if ($ring !== null) $contextParts[] = 'Ring ' . $ring;
 if ($matchNumber !== '') $contextParts[] = 'Match ' . $matchNumber;
+if ($round !== null) $contextParts[] = 'Round ' . $round;
 $headerContext = $contextParts === [] ? 'All reviews' : implode(' · ', $contextParts);
 
 try {
@@ -69,6 +79,10 @@ try {
         if ($matchNumber !== '') {
             $sql .= ' AND m.match_number = :match_number';
             $parameters['match_number'] = $matchNumber;
+        }
+        if ($round !== null) {
+            $sql .= ' AND m.round_number = :round_number';
+            $parameters['round_number'] = $round;
         }
         $sql .= ' ORDER BY rr.request_mark_epoch_us DESC, rr.id DESC';
         $statement = $db->prepare($sql);
@@ -120,14 +134,18 @@ require __DIR__ . '/includes/header.php';
         <label class="form-label small mb-1" for="reportMatch">Match</label>
         <input id="reportMatch" class="form-control form-control-sm" name="match" value="<?= htmlspecialchars($matchNumber, ENT_QUOTES, 'UTF-8') ?>" placeholder="All">
       </div>
+      <div>
+        <label class="form-label small mb-1" for="reportRound">Round</label>
+        <input id="reportRound" class="form-control form-control-sm" type="number" name="round" min="1" value="<?= $round ?? '' ?>" placeholder="All">
+      </div>
       <button class="btn btn-sm btn-primary" type="submit">Apply</button>
-      <?php if ($ring !== null || $matchNumber !== ''): ?><a class="btn btn-sm btn-outline-secondary" href="/review/report.php">Clear</a><?php endif; ?>
+      <?php if ($ring !== null || $matchNumber !== '' || $round !== null || $parameterErrors !== []): ?><a class="btn btn-sm btn-outline-secondary" href="/review/report.php">Clear</a><?php endif; ?>
     </form>
   </div>
 
-  <?php if ($parameterError !== null): ?>
+  <?php foreach ($parameterErrors as $parameterError): ?>
     <div class="alert alert-warning" role="alert"><?= htmlspecialchars($parameterError, ENT_QUOTES, 'UTF-8') ?></div>
-  <?php endif; ?>
+  <?php endforeach; ?>
   <?php if ($databaseError !== null): ?>
     <div class="alert alert-danger" role="alert"><?= htmlspecialchars($databaseError, ENT_QUOTES, 'UTF-8') ?></div>
   <?php elseif ($tournament === null): ?>
@@ -137,11 +155,11 @@ require __DIR__ . '/includes/header.php';
   <?php else: ?>
     <div class="d-grid gap-3">
     <?php foreach ($reviews as $review):
-        $round = $review['round_number'] === null ? 1 : max(1, (int) $review['round_number']);
+        $reviewRound = $review['round_number'] === null ? 1 : max(1, (int) $review['round_number']);
         $reviewUrl = $review['match_number'] === null ? null : '/review/index.php?' . http_build_query([
             'ring' => (int) $review['ring_number'],
             'match' => $review['match_number'],
-            'round' => $round,
+            'round' => $reviewRound,
             'request' => preg_replace('/^(R\d+)-\d{6}$/', '$1', (string) $review['public_id']),
         ]);
     ?>
@@ -152,7 +170,7 @@ require __DIR__ . '/includes/header.php';
             <span class="badge <?= $review['side'] === 'chung' ? 'text-bg-primary' : 'text-bg-danger' ?>"><?= htmlspecialchars(ucfirst((string) $review['side']), ENT_QUOTES, 'UTF-8') ?></span>
             <span class="badge <?= ivr_report_status_class((string) $review['status']) ?>"><?= htmlspecialchars(ucwords(str_replace('_', ' ', (string) $review['status'])), ENT_QUOTES, 'UTF-8') ?></span>
           </div>
-          <div class="small text-secondary">Ring <?= (int) $review['ring_number'] ?> · Match <?= htmlspecialchars((string) ($review['match_number'] ?? '—'), ENT_QUOTES, 'UTF-8') ?> · Round <?= $round ?></div>
+          <div class="small text-secondary">Ring <?= (int) $review['ring_number'] ?> · Match <?= htmlspecialchars((string) ($review['match_number'] ?? '—'), ENT_QUOTES, 'UTF-8') ?> · Round <?= $reviewRound ?></div>
           <button class="btn btn-sm btn-outline-secondary d-print-none" type="button" data-bs-toggle="modal" data-bs-target="#annotationModal" data-review-id="<?= htmlspecialchars((string) $review['public_id'], ENT_QUOTES, 'UTF-8') ?>" data-review-ring="<?= (int) $review['ring_number'] ?>" data-timezone="<?= htmlspecialchars(ivr_report_timezone()->getName(), ENT_QUOTES, 'UTF-8') ?>" <?= in_array($review['status'], ['completed','resolved_without_review'], true) ? '' : 'disabled title="Finalize the review before editing its IVR report."' ?>><i class="fa-solid fa-pen-to-square"></i> Edit IVR Report</button>
           <?php if (in_array($review['status'], ['cancelled','resolved_without_review'], true)): ?>
           <button class="btn btn-sm btn-outline-danger d-print-none" type="button" data-bs-toggle="modal" data-bs-target="#deleteRequestModal" data-review-id="<?= htmlspecialchars((string) $review['public_id'], ENT_QUOTES, 'UTF-8') ?>" data-review-ring="<?= (int) $review['ring_number'] ?>" data-review-time="<?= htmlspecialchars(ivr_report_time($review['request_mark_epoch_us']), ENT_QUOTES, 'UTF-8') ?>"><i class="fa-solid fa-trash"></i> Delete Request</button>
@@ -189,6 +207,17 @@ require __DIR__ . '/includes/header.php';
 <?php require __DIR__ . '/includes/annotation-modal.php'; ?>
 <?php require __DIR__ . '/includes/delete-request-modal.php'; ?>
 <script src="/vendor/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
+<script src="/vendor/jquery/3.7.1/jquery.min.js"></script>
 <script type="module" src="/review/assets/js/report-editor.js"></script>
+<script>
+$(() => {
+  $('#closeReportTab').off( 'click' ).click(() => {
+    console.log('Closing report tab...'); // MW
+    window.close();
+    // A browser can refuse to close a tab that the app did not open.
+    window.setTimeout(() => window.alert('Use your browser’s close-tab command to close this report.'), 100);
+  });
+});
+</script>
 </body>
 </html>

@@ -55,6 +55,23 @@
 
 <?php require __DIR__ . '/match-modal.php'; ?>
 
+<div class="modal fade" id="roundReportModal" tabindex="-1" aria-labelledby="roundReportTitle" aria-describedby="roundReportDescription" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <div class="modal-header">
+      <h2 class="modal-title fs-5" id="roundReportTitle">Open IVR report?</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Dismiss"></button>
+    </div>
+    <div class="modal-body">
+      <p id="roundReportDescription" class="mb-0">The IVR report for this match and round will open in a new tab.</p>
+    </div>
+    <div class="modal-footer">
+      <span class="small text-secondary me-auto"><kbd>Esc</kbd> dismiss · <kbd>Enter</kbd> open</span>
+      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Dismiss</button>
+      <a id="openRoundReport" class="btn btn-primary" href="/review/report.php" target="_blank" rel="noopener">Open IVR report</a>
+    </div>
+  </div></div>
+</div>
+
 <div class="modal fade" id="cameraConfigModal" tabindex="-1" aria-labelledby="cameraConfigTitle" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-scrollable"><form id="cameraConfigForm" class="modal-content">
     <div class="modal-header">

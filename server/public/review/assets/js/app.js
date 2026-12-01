@@ -1023,6 +1023,11 @@ async function dispatch(action, element) {
         state.match = response.data.match;
         renderReview(); updateTimeSensitiveValues();
         toast(`Round ${state.match.round} has been stopped.`, "info");
+        if (response.data.hasReviews) {
+          const filters = new URLSearchParams({match: state.match.number, round: state.match.round});
+          document.getElementById("openRoundReport").href = `/review/report.php?${filters}`;
+          bootstrap.Modal.getOrCreateInstance(document.getElementById("roundReportModal")).show();
+        }
       } finally { roundActionPending = false; renderRoundControls(); }
       break;
     }
@@ -1181,6 +1186,24 @@ async function bootstrapApp() {
       psselController.goTo(this.dataset.psselId);
     });
     $("#requestOrigin, #requestIssueType").on("change", updateRequestReasons);
+    const roundReportModal = document.getElementById("roundReportModal");
+    const openRoundReport = document.getElementById("openRoundReport");
+    roundReportModal.addEventListener("shown.bs.modal", () => openRoundReport.focus());
+    roundReportModal.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        if (!event.repeat) openRoundReport.click();
+      }
+    });
+    openRoundReport.addEventListener("click", (event) => {
+      const reportTab = window.open("about:blank", "_blank");
+      if (reportTab) {
+        event.preventDefault();
+        reportTab.opener = null;
+        reportTab.location.replace(openRoundReport.href);
+      }
+      bootstrap.Modal.getInstance(roundReportModal).hide();
+    });
     $("#requestReason").on("change", updateRequestReasonDetails);
     $("#requestForm").on("submit", submitDecision);
     $("#requestModal").on("hide.bs.modal", (event) => {

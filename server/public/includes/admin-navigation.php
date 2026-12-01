@@ -25,7 +25,9 @@ function fp_admin_navigation(string $current, ?string $indicator = null): void
           <?php endforeach; ?>
           </ul>
         </div>
-        <?php if ($indicator === 'live'): ?>
+        <?php if ($current === 'report'): ?>
+          <button id="closeReportTab" class="btn btn-sm btn-outline-light d-print-none" type="button">Close ✖</button>
+        <?php elseif ($indicator === 'live'): ?>
           <span id="liveCount" class="badge text-bg-secondary">0 LIVE</span>
         <?php elseif ($indicator === 'test-mode'): ?>
           <span id="testMode" class="badge text-bg-secondary">TEST MODE OFF</span>

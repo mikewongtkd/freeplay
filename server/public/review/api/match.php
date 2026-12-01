@@ -161,8 +161,11 @@ try {
             $db->prepare("UPDATE ivr_matches SET status='paused',ended_at_epoch_us=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")->execute([$endUs, $existing['id']]);
         }
         $saved = ivr_saved_match($db, $requestedRing, $matchNumber, $round);
+        $reviewQuery = $db->prepare('SELECT 1 FROM ivr_review_requests WHERE match_id = ? LIMIT 1');
+        $reviewQuery->execute([$saved['id']]);
+        $hasReviews = $reviewQuery->fetchColumn() !== false;
         $db->commit();
-        ivr_json(['ok' => true, 'data' => ['match' => ivr_match_payload($saved), 'created' => false]]);
+        ivr_json(['ok' => true, 'data' => ['match' => ivr_match_payload($saved), 'created' => false, 'hasReviews' => $hasReviews]]);
     }
 
     if ($selecting && $existing !== null) {
