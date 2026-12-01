@@ -1,1 +1,0 @@
-../client/GEMINI.md
