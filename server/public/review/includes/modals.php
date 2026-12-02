@@ -5,8 +5,8 @@
       <p id="requestModalContext" class="small text-secondary"></p>
       <label class="form-label" for="requestOrigin">Origin</label>
       <select id="requestOrigin" name="origin" class="form-select mb-3" required><option value="coach">Coach</option><option value="referee">Referee</option></select>
-      <label class="form-label" for="requestIssueType">Issue type</label>
-      <select id="requestIssueType" name="issueType" class="form-select mb-3" required><option value="standard">Standard</option><option value="technical">Technical</option></select>
+      <label class="form-label" for="requestIssueType">Card Type (Color)</label>
+      <select id="requestIssueType" name="issueType" class="form-select mb-3" required><option value="standard">Team (Red or Blue)</option><option value="technical">Technical (Green)</option></select>
       <label class="form-label" for="requestReason">Reason</label>
       <select id="requestReason" name="reason" class="form-select" required><option>Reason pending</option></select>
       <div id="requestReasonOtherGroup" class="mt-3 d-none">

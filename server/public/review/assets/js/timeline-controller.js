@@ -146,7 +146,7 @@ export const timelineController = {
   renderAnnotations() {
     const orphan = orphanAur();
     const orphanMarker = orphan && orphan.aur >= state.timelineRange.start
-      ? `<button class="annotation-marker aur-mark orphan-aur-mark" data-orphan-aur="true" data-time="${orphan.aur}" style="left:${px(orphan.aur)}px" title="Orphaned AUR — Review Marker required"><span>AUR · RM required</span></button>` : "";
+      ? `<button class="annotation-marker aur-mark orphan-aur-mark" data-orphan-aur="true" data-time="${orphan.aur}" style="left:${px(orphan.aur)}px" title="Orphaned Action — Review Marker required"><span>Action · RM required</span></button>` : "";
     $("#timelineAnnotations").html(
       state.reviewHistory
         .filter((review) => review.rm >= state.timelineRange.start)
@@ -167,7 +167,7 @@ export const timelineController = {
               review,
               "aur",
               review.aur,
-              "AUR",
+              "ACT",
               "aur-mark",
             );
           if (review.id === state.currentRequest && review.aur != null) {

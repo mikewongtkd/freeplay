@@ -178,7 +178,7 @@ require __DIR__ . '/includes/header.php';
         </div>
         <div class="card-body">
           <div class="row g-3">
-            <div class="col-md-4"><div class="small text-secondary">Request</div><div><?= htmlspecialchars(ucfirst((string) $review['origin']), ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars(ucfirst((string) $review['issue_type']), ENT_QUOTES, 'UTF-8') ?></div><div><?= htmlspecialchars((string) ($review['reason'] ?: 'Reason not recorded'), ENT_QUOTES, 'UTF-8') ?></div></div>
+            <div class="col-md-4"><div class="small text-secondary">Request</div><div><?= htmlspecialchars(ucfirst((string) $review['origin']), ENT_QUOTES, 'UTF-8') ?> · <?= $review['issue_type'] === 'technical' ? 'Technical (Green)' : 'Team (Red or Blue)' ?></div><div><?= htmlspecialchars((string) ($review['reason'] ?: 'Reason not recorded'), ENT_QUOTES, 'UTF-8') ?></div></div>
             <div class="col-md-4"><div class="small text-secondary">Issues</div><div><?= htmlspecialchars(ivr_report_json_list($review['issues_json']), ENT_QUOTES, 'UTF-8') ?></div><div class="small text-secondary mt-2">Cameras reviewed</div><div><?= htmlspecialchars(ivr_report_json_list($review['cameras_reviewed_json']), ENT_QUOTES, 'UTF-8') ?></div></div>
             <div class="col-md-4"><div class="small text-secondary">Result</div><div><?= htmlspecialchars($review['result'] === null ? 'Pending' : ucwords(str_replace('_', ' ', (string) $review['result'])), ENT_QUOTES, 'UTF-8') ?></div><div class="small text-secondary mt-2">Quota outcome</div><div><?= htmlspecialchars($review['quota_outcome'] === null ? '—' : ucwords(str_replace('_', ' ', (string) $review['quota_outcome'])), ENT_QUOTES, 'UTF-8') ?></div></div>
           </div>

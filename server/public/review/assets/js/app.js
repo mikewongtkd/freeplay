@@ -36,7 +36,7 @@ const resultLabels = {
   resolved_without_review: "Resolved without Review",
 };
 const originLabels = { coach: "Coach", referee: "Referee" };
-const issueTypeLabels = { standard: "Standard", technical: "Technical" };
+const issueTypeLabels = { standard: "Team (Red or Blue)", technical: "Technical (Green)" };
 let animationFrame = null;
 let roundActionPending = false;
 let lastFrameMs = 0;
