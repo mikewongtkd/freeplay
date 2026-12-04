@@ -1,4 +1,5 @@
 live-status.json
 freeplay.sqlite*
 management.sqlite*
+network-laptops.json
 video/*
