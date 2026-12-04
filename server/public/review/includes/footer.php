@@ -5,6 +5,8 @@
     'round' => $requestedRound ?? 1,
     'request' => $matchRequestError === null ? ($requestedReviewId ?? null) : null,
     'requestError' => $requestLinkError ?? null,
+    'timelineWindow' => $matchRequestError === null ? ($timelineWindow ?? null) : null,
+    'timelineWindowError' => $timelineWindowError ?? null,
     'matchRequestError' => $matchRequestError,
     'config' => $config,
 ], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>

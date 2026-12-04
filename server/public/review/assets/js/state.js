@@ -26,6 +26,8 @@ export const state = {
   psselEvents: [],
   timelineRange: { start: 0, end: 0 },
   timelineFixedEnd: false,
+  timelineWindow: null,
+  timelineEndSource: null,
   timelinePaused: false,
   reviewRequestPending: false,
   timelineStartSource: "page opened",

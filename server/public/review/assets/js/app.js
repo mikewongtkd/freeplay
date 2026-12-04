@@ -1,3 +1,4 @@
+import { applyTimelineWindow } from "./timeline-window.js";
 import { registerReviewLaptop } from "./laptop-presence.js";
 import {fillAnnotationTimes} from "./annotation-times.js";
 import { installMarkerDrag } from "./marker-drag.js";
@@ -657,13 +658,14 @@ function renderForChange(_currentState, reason) {
       "request-queued",
       "review-started",
       "review-selected",
+      "timeline-window",
     ].includes(reason)
   ) {
     renderReview();
     renderStatus();
     timelineController.renderAnnotations();
     updateTimeSensitiveValues();
-    if (["review-selected", "request-created", "review-started"].includes(reason) && selectedReview())
+    if (reason === "timeline-window" || (["review-selected", "request-created", "review-started"].includes(reason) && selectedReview()))
       timelineController.scrollToCursor();
   } else if (["fit", "zoom", "pan", "focal-point"].includes(reason))
     updateScvTransform();
@@ -1113,6 +1115,8 @@ async function bootstrapApp() {
     } else if (window.FREEPLAY_IVR?.requestError) {
       toast(window.FREEPLAY_IVR.requestError, "warning");
     }
+    applyTimelineWindow(window.FREEPLAY_IVR?.timelineWindow, !!window.FREEPLAY_IVR?.request);
+    if (window.FREEPLAY_IVR?.timelineWindowError) toast(window.FREEPLAY_IVR.timelineWindowError, "warning");
     syncRealMedia("show-mcv");
     installKeyboard();
     installScvWheelControls();
@@ -1338,6 +1342,8 @@ function selectMatchChoice(number, round, options = {}) {
     try {
       const response = await mockServer.saveMatch({action:"select",ring:state.ring,matchNumber:choice.number,round:choice.round,division});
       if (state.currentRequest || state.selectedReviewId) await reviewController.deselect();
+      state.timelineWindow = null;
+      state.timelineEndSource = null;
       state.match = response.data.match;
       state.round = state.match.round;
       syncSelectedReview();

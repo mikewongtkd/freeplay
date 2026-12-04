@@ -10,7 +10,11 @@
       <div class="row g-3">
         <div class="col-md-3"><label class="form-label" for="matchNumber">Match number</label><input id="matchNumber" name="matchNumber" class="form-control" required></div>
         <div class="col-md-3"><label class="form-label" for="matchRing">Ring</label><input id="matchRing" name="ring" class="form-control" type="number" min="1" max="14" required></div>
+        <?php if (($matchEditorScope ?? 'round') === 'match'): ?>
+        <input id="matchRound" name="round" type="hidden">
+        <?php else: ?>
         <div class="col-md-3"><label class="form-label" for="matchRound">Round</label><input id="matchRound" name="round" class="form-control" type="number" min="1" required></div>
+        <?php endif; ?>
         <div class="col-md-3"><label class="form-label" for="matchStage">Stage</label><input id="matchStage" name="stage" class="form-control" placeholder="Quarterfinal"></div>
         <div class="col-12"><label class="form-label" for="matchDivision">Division</label><input id="matchDivision" name="division" class="form-control" placeholder="Senior Black Belt · Men -68 kg"></div>
         <div class="col-12"><h3 class="fs-6 text-secondary mb-0">IVR Officials</h3></div>

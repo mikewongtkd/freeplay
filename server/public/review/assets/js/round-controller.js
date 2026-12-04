@@ -2,6 +2,8 @@ import { state, notify } from "./state.js";
 
 export const roundController = {
   started(start) {
+    state.timelineWindow = null;
+    state.timelineEndSource = null;
     state.roundPhase = "running";
     state.match.status = "active";
     state.match.recordingStart = start;
@@ -20,6 +22,8 @@ export const roundController = {
   },
   stop(now) {
     if (state.roundPhase !== "running") return;
+    state.timelineWindow = null;
+    state.timelineEndSource = null;
     state.timelineRange.end = Math.max(state.timelineRange.start, now);
     state.liveEdge = state.timelineRange.end;
     state.timelineFixedEnd = true;

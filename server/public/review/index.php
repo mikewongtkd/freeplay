@@ -34,6 +34,21 @@ if ($requestedReviewName !== '') {
     }
 }
 
+$timelineWindow = null;
+$timelineWindowError = null;
+require_once __DIR__ . '/includes/timeline-window.php';
+try {
+    $restRequested = isset($_GET['match']) && is_string($_GET['match']) && trim($_GET['match']) !== '' && array_key_exists('rest', $_GET);
+    if ($restRequested) require_once __DIR__ . '/includes/api-common.php';
+    $timelineWindow = ivr_timeline_window($_GET, $restRequested ? ivr_db() : null, microtime(true), isset($_GET['ring']) ? $ring : null);
+    if ($timelineWindow !== null && $timelineWindow['rest'] !== null) {
+        $requestedRound = $timelineWindow['round'];
+        $ring = $timelineWindow['ring'];
+    }
+} catch (Throwable $error) {
+    error_log('FreePlay timeline window: ' . $error->getMessage());
+    $timelineWindowError = $error instanceof InvalidArgumentException ? $error->getMessage() : 'The requested rest interval could not be loaded.';
+}
 
 if ($requestedMatchNumber !== '') {
     require_once __DIR__ . '/includes/api-common.php';

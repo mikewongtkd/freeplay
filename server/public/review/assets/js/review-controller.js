@@ -211,7 +211,7 @@ export const reviewController = {
       replaceReviews(response.data.reviews, null, response.data.workflow);
       state.currentRequest = null;
       syncDisplayedReview();
-      state.timelineRange.end = state.liveEdge;
+      if (!state.timelineWindow) state.timelineRange.end = state.liveEdge;
       notify("review-selected");
       return true;
     });
@@ -225,8 +225,10 @@ export const reviewController = {
     state.currentRequest = id;
     syncDisplayedReview();
     state.timelinePaused = true;
-    state.timelineRange.start = Math.min(state.timelineRange.start, review.rm, time);
-    state.timelineRange.end = Math.max(state.timelineRange.end, review.rm, time);
+    if (!state.timelineWindow) {
+      state.timelineRange.start = Math.min(state.timelineRange.start, review.rm, time);
+      state.timelineRange.end = Math.max(state.timelineRange.end, review.rm, time);
+    }
     playbackController.seekTo(time, false);
     notify("review-selected");
     return true;
@@ -246,7 +248,7 @@ export const reviewController = {
       syncDisplayedReview();
     }
     const review = selectedReview();
-    if (!state.activeReviewId) state.timelineRange.end = state.liveEdge;
+    if (!state.activeReviewId && !state.timelineWindow) state.timelineRange.end = state.liveEdge;
     playbackController.seekTo(timestamp ?? review.rm, false);
     notify("review-selected");
     return true;

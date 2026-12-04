@@ -3,7 +3,7 @@ import {matchChoice} from "./match-inputs.js";
 
 const modal = document.getElementById("matchModal");
 const form = document.getElementById("matchForm");
-let match = null, generation = 0, busy = false, saving = false;
+let match = null, generation = 0, busy = false, saving = false, scope = "round";
 const field = name => form.elements.namedItem(name);
 
 function toast(message, tone) {
@@ -34,11 +34,12 @@ function fill(value) {
     chungName:value.chung?.name, chungTeam:value.chung?.team, chungQuota:value.chung?.quota,
     hongName:value.hong?.name, hongTeam:value.hong?.team, hongQuota:value.hong?.quota};
   for (const [name, item] of Object.entries(values)) field(name).value = item ?? "";
-  document.getElementById("matchModalTitle").textContent = `Match information — ${value.number}, round ${value.round}`;
+  document.getElementById("matchModalTitle").textContent = `Match information — ${value.number}${scope === "match" ? "" : `, round ${value.round}`}`;
 }
 modal.addEventListener("show.bs.modal", async event => {
   const button = event.relatedTarget;
   if (!button?.dataset.matchNumber) return;
+  scope = button.dataset.matchScope || "round";
   const current = ++generation;
   match = null; form.reset(); setBusy(true);
   document.getElementById("matchModalTitle").textContent = "Loading match information…";
@@ -76,6 +77,8 @@ form.addEventListener("submit", async event => {
   event.preventDefault();
   if (busy || !match || !form.reportValidity()) return;
   const payload = Object.fromEntries(new FormData(form));
+  payload.scope = scope;
+  if (scope === "match") delete payload.start;
   saving = true; setBusy(true);
   try {
     const response = await mockServer.saveMatch(payload);
@@ -91,3 +94,18 @@ if (url.searchParams.has("matchSaved")) {
   url.searchParams.delete("matchSaved");
   window.history.replaceState(null, "", url.href);
 }
+
+// Delete only the scheduled round represented by the button. The API rechecks
+// its status and dependencies inside the same transaction as the deletion.
+document.querySelectorAll('[data-delete-round]').forEach(button => {
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      await mockServer.saveMatch({action:'delete-round',matchId:Number(button.dataset.matchId),matchNumber:button.dataset.matchNumber,ring:Number(button.dataset.matchRing),round:Number(button.dataset.deleteRound)});
+      window.location.reload();
+    } catch (error) {
+      toast(error.message, 'danger');
+      button.disabled = false;
+    }
+  });
+});

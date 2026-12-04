@@ -134,6 +134,7 @@ test('match upsert keeps ID across date/ring changes and creates new rounds rega
   const matchesPage=await fetch(`http://127.0.0.1:${port}/review/matches.php`);const matchesHtml=await matchesPage.text();
   assert.match(matchesHtml,/data-match-number="CUSTOM"/);assert.equal((matchesHtml.match(/id="matchModal"/g)||[]).length,1);
   assert.match(matchesHtml,/match-editor\.js/);
+  assert.match(matchesHtml,/<input id="matchRound" name="round" type="hidden">/);assert.doesNotMatch(matchesHtml,/<label[^>]*for="matchRound"/);
   assert.match(matchesHtml,/<td class="text-end d-print-none">/);
   assert.match(matchesHtml,/<th class="d-print-none">/);
   const reportPage=await fetch(`http://127.0.0.1:${port}/review/report.php`);const reportHtml=await reportPage.text();assert.match(reportHtml,/Edit IVR Report/);assert.match(reportHtml,/data-review-id=/);assert.equal((reportHtml.match(/id="annotationModal"/g)||[]).length,1);assert.doesNotMatch(reportHtml,/id="matchModal"/);
@@ -144,5 +145,70 @@ test('match upsert keeps ID across date/ring changes and creates new rounds rega
   assert.equal(preserved.stdout,'99');assert.equal(reportEdited.json.data.match.chung.name,'Edited competitor');
 
 
+
+  const timelineBoot=async query=>{const html=await (await fetch(`http://127.0.0.1:${port}/review/index.php?${query}`)).text();const boot=html.match(/window\.FREEPLAY_IVR = ([\s\S]*?);<\/script>/);assert.ok(boot,html.slice(-800));return JSON.parse(boot[1]);};
+  let windowBoot=await timelineBoot('start=200.5&end=100.25');assert.equal(windowBoot.timelineWindow.start,100.25);assert.equal(windowBoot.timelineWindow.end,200.5);
+  assert.equal((await timelineBoot('rest=invalid')).timelineWindow,null);
+  const beforeRest=Date.now()/1000;windowBoot=await timelineBoot('match=CUSTOM&rest=1&start=1&end=2');assert.equal(windowBoot.timelineWindow.start,1795824060);assert.ok(windowBoot.timelineWindow.end>=beforeRest);assert.equal(windowBoot.round,1);assert.equal(windowBoot.ring,1);
+  const nextRound=run(`$db=new PDO("sqlite:".$argv[1]);$db->exec("INSERT INTO ivr_matches(ring_id,match_number,round_number,status,recording_start_epoch_us,started_at_epoch_us) VALUES (99,'CUSTOM',2,'active',1795824120000000,1795824120000000)");`,[db]);assert.equal(nextRound.status,0,nextRound.stderr);
+  windowBoot=await timelineBoot('match=CUSTOM&rest=1');assert.equal(windowBoot.timelineWindow.end,1795824120);
+  windowBoot=await timelineBoot('match=CUSTOM&rest=2');assert.equal(windowBoot.timelineWindow,null);assert.match(windowBoot.timelineWindowError,/no recorded end/);
+  windowBoot=await timelineBoot('start=not-a-time');assert.equal(windowBoot.timelineWindow,null);assert.match(windowBoot.timelineWindowError,/timestamps/);
+
+  const groupedHtml=await (await fetch(`http://127.0.0.1:${port}/review/matches.php`)).text();
+  assert.equal((groupedHtml.match(/data-match-group="CUSTOM"/g)||[]).length,1);
+  const group=groupedHtml.match(/<section[^>]*data-match-group="CUSTOM"[\s\S]*?<\/section>/)[0];
+  assert.equal((group.match(/> Edit Match<\/button>/g)||[]).length,1);assert.equal((group.match(/> Round [12]<\/a>/g)||[]).length,2);assert.match(group,/> Rest 1<\/a>/);assert.doesNotMatch(group,/> Rest 2<\/a>/);assert.match(group,/match=CUSTOM&amp;rest=1/);assert.match(group.slice(0,group.indexOf('<table')),/Start: [A-Z][a-z]{2}, [A-Z][a-z]{2} \d{2}/);assert.doesNotMatch(group.slice(group.indexOf('<table')),/Start:<\/span> [A-Z][a-z]{2},/);
+  assert.ok(group.indexOf('Division')<group.indexOf('<table'));assert.match(group,/data-match-scope="match"/);
+  assert.ok(group.indexOf('<tr data-match-round="1">')<group.indexOf('<tr data-match-round="2">'));
+  const matchScoped=await save({scope:'match',matchNumber:'CUSTOM',round:1,ring:2,division:'Senior',stage:'Final',start:1,chungName:'Shared Chung',hongName:'Shared Hong'});
+  assert.equal(matchScoped.status,200,JSON.stringify(matchScoped.json));
+  const sharedRounds=run(`$db=new PDO("sqlite:".$argv[1]);echo json_encode($db->query("SELECT m.round_number,m.status,m.recording_start_epoch_us,m.ended_at_epoch_us,m.division,m.stage,r.ring_number,c.display_name AS chung_name,h.display_name AS hong_name FROM ivr_matches m JOIN ivr_rings r ON r.id=m.ring_id LEFT JOIN ivr_competitors c ON c.id=m.chung_competitor_id LEFT JOIN ivr_competitors h ON h.id=m.hong_competitor_id WHERE m.match_number='CUSTOM' ORDER BY m.round_number")->fetchAll(PDO::FETCH_ASSOC));`,[db]);
+  assert.equal(sharedRounds.status,0,sharedRounds.stderr);const rows=JSON.parse(sharedRounds.stdout);assert.equal(rows.length,2);
+  for(const row of rows){assert.equal(row.ring_number,2);assert.equal(row.division,'Senior');assert.equal(row.stage,'Final');assert.equal(row.chung_name,'Shared Chung');assert.equal(row.hong_name,'Shared Hong');}
+  assert.equal(rows[0].status,'completed');assert.equal(rows[0].recording_start_epoch_us,1795824000000000);assert.equal(rows[0].ended_at_epoch_us,1795824060000000);
+  assert.equal(rows[1].status,'active');assert.equal(rows[1].recording_start_epoch_us,1795824120000000);assert.equal(rows[1].ended_at_epoch_us,null);
+  const sharedReport=await (await fetch(`http://127.0.0.1:${port}/review/matches.php?ring=2`)).text();assert.equal((sharedReport.match(/data-match-group="CUSTOM"/g)||[]).length,1);
+  const oldRingReport=await (await fetch(`http://127.0.0.1:${port}/review/matches.php?ring=1`)).text();assert.doesNotMatch(oldRingReport,/data-match-group="CUSTOM"/);
+  const refs=run(`$db=new PDO("sqlite:".$argv[1]);echo json_encode($db->query('PRAGMA foreign_key_check')->fetchAll());`,[db]);assert.equal(refs.stdout,'[]');
+
+  const seedScheduled=round=>{const result=run(`$db=new PDO("sqlite:".$argv[1]);$db->exec("INSERT INTO ivr_matches(ring_id,match_number,round_number,division,stage,chung_competitor_id,hong_competitor_id) SELECT ring_id,match_number,".(int)$argv[2].",division,stage,chung_competitor_id,hong_competitor_id FROM ivr_matches WHERE match_number='CUSTOM' AND round_number=1");echo $db->lastInsertId();`,[db,String(round)]);assert.equal(result.status,0,result.stderr);return Number(result.stdout);};
+  const unusedId=seedScheduled(3);
+  let unusedPage=await (await fetch(`http://127.0.0.1:${port}/review/matches.php?ring=2`)).text();assert.match(unusedPage,/data-delete-round="3"/);assert.match(unusedPage,/> Rest 2<\/a>/);
+  const deleteUnused={action:'delete-round',matchNumber:'CUSTOM',round:3,ring:2,matchId:unusedId};
+  assert.equal((await save({...deleteUnused,ring:1})).status,409);assert.equal((await save({...deleteUnused,matchId:unusedId+999})).status,409);
+  assert.equal((await save({action:'delete-round',matchNumber:'CUSTOM',round:1,ring:2})).status,409);
+  assert.equal((await save({action:'delete-round',matchNumber:'CUSTOM',round:2,ring:2})).status,409);
+  assert.equal((await save(deleteUnused)).status,200);assert.equal((await save(deleteUnused)).status,404);
+  unusedPage=await (await fetch(`http://127.0.0.1:${port}/review/matches.php?ring=2`)).text();const afterDelete=unusedPage.match(/<section[^>]*data-match-group="CUSTOM"[\s\S]*?<\/section>/)[0];assert.doesNotMatch(afterDelete,/data-delete-round="3"/);assert.doesNotMatch(afterDelete,/> Rest 2<\/a>/);assert.match(afterDelete,/> Round 2<\/a>/);
+  const guardedId=seedScheduled(4);
+  const guardDelete={action:'delete-round',matchNumber:'CUSTOM',round:4,ring:2,matchId:guardedId};
+  let seed=run(`$db=new PDO("sqlite:".$argv[1]);$db->exec("INSERT INTO ivr_review_requests(public_id,ring_id,match_id,side,origin,request_mark_epoch_us) SELECT 'PROTECTED-ROUND',ring_id,id,'chung','coach',1795824120000000 FROM ivr_matches WHERE id=".(int)$argv[2]);`,[db,String(guardedId)]);assert.equal(seed.status,0,seed.stderr);
+  assert.equal((await save(guardDelete)).status,409);
+  seed=run(`$db=new PDO("sqlite:".$argv[1]);$id=(int)$argv[2];$db->exec("DELETE FROM ivr_review_requests WHERE match_id=$id; INSERT INTO ivr_orphan_aurs(match_id,aur_epoch_us) VALUES ($id,1795824120000000)");`,[db,String(guardedId)]);assert.equal(seed.status,0,seed.stderr);
+  assert.equal((await save(guardDelete)).status,409);
+  seed=run(`$db=new PDO("sqlite:".$argv[1]);$id=(int)$argv[2];$db->exec("DELETE FROM ivr_orphan_aurs WHERE match_id=$id; INSERT INTO ivr_orphan_aur_history(match_id,event_type,occurred_at_epoch_us) VALUES ($id,'created',1795824120000000)");`,[db,String(guardedId)]);assert.equal(seed.status,0,seed.stderr);
+  assert.equal((await save(guardDelete)).status,409);
+  seed=run(`$db=new PDO("sqlite:".$argv[1]);$id=(int)$argv[2];$db->exec("DELETE FROM ivr_orphan_aur_history WHERE match_id=$id; UPDATE ivr_matches SET recording_start_epoch_us=1795824120000000 WHERE id=$id");`,[db,String(guardedId)]);assert.equal(seed.status,0,seed.stderr);
+  assert.equal((await save(guardDelete)).status,409);
+  seed=run(`$db=new PDO("sqlite:".$argv[1]);$db->exec('UPDATE ivr_matches SET recording_start_epoch_us=NULL WHERE id='.(int)$argv[2]);`,[db,String(guardedId)]);assert.equal(seed.status,0,seed.stderr);assert.equal((await save(guardDelete)).status,200);
+  const remainingRounds=run(`$db=new PDO("sqlite:".$argv[1]);echo json_encode($db->query("SELECT round_number FROM ivr_matches WHERE match_number='CUSTOM' ORDER BY round_number")->fetchAll(PDO::FETCH_COLUMN));`,[db]);assert.equal(remainingRounds.stdout,'[1,2]');
+
+  const endLast=run(`$db=new PDO("sqlite:".$argv[1]);$db->exec("UPDATE ivr_matches SET status='paused',ended_at_epoch_us=1795824180000000 WHERE match_number='CUSTOM' AND round_number=2");`,[db]);assert.equal(endLast.status,0,endLast.stderr);
+  const gapCard=async()=>{const html=await (await fetch(`http://127.0.0.1:${port}/review/matches.php?ring=2`)).text();return html.match(/<section[^>]*data-match-group="CUSTOM"[\s\S]*?<\/section>/)[0];};
+  let card=await gapCard();assert.match(card,/> After<\/a>/);assert.equal((card.match(/> After<\/a>/g)||[]).length,1);assert.match(card,/end=now/);
+  const afterHref=card.match(/href="([^"]+)"[^>]*><i[^>]*><\/i> After<\/a>/)[1].replaceAll('&amp;','&');
+  const openedAt=Date.now()/1000;const afterWindow=await timelineBoot(new URL(afterHref,'http://localhost').search.slice(1));assert.equal(afterWindow.timelineWindow.start,1795824180);assert.ok(afterWindow.timelineWindow.end>=openedAt);
+  const laterMatches=run(`$db=new PDO("sqlite:".$argv[1]);$db->exec("INSERT INTO ivr_matches(ring_id,match_number,round_number,status,started_at_epoch_us,recording_start_epoch_us)
+    SELECT id,'OTHER-RING',1,'active',1795824190000000,1795824190000000 FROM ivr_rings WHERE tournament_id=99 AND ring_number=1;
+    INSERT INTO ivr_matches(ring_id,match_number,round_number,status,recording_start_epoch_us)
+    SELECT id,'SCHEDULED',1,'scheduled',1795824200000000 FROM ivr_rings WHERE tournament_id=99 AND ring_number=2;
+    INSERT INTO ivr_matches(ring_id,match_number,round_number,status,started_at_epoch_us,recording_start_epoch_us)
+    SELECT id,'LATE-NUMBER',1,'active',1795824300000000,1795824300000000 FROM ivr_rings WHERE tournament_id=99 AND ring_number=2;
+    INSERT INTO ivr_matches(ring_id,match_number,round_number,status,started_at_epoch_us,recording_start_epoch_us)
+    SELECT id,'ZZZ',1,'active',1795824240000000,1795824240000000 FROM ivr_rings WHERE tournament_id=99 AND ring_number=2;");`,[db]);assert.equal(laterMatches.status,0,laterMatches.stderr);
+  card=await gapCard();assert.match(card,/> Between<\/a>/);assert.doesNotMatch(card,/> After<\/a>/);assert.equal((card.match(/> Between<\/a>/g)||[]).length,1);assert.ok(card.indexOf('> Round 2</a>')<card.indexOf('> Between</a>'));
+  const betweenHref=card.match(/href="([^"]+)"[^>]*><i[^>]*><\/i> Between<\/a>/)[1].replaceAll('&amp;','&');
+  const betweenWindow=await timelineBoot(new URL(betweenHref,'http://localhost').search.slice(1));assert.equal(betweenWindow.timelineWindow.start,1795824180);assert.equal(betweenWindow.timelineWindow.end,1795824240);
 
 });

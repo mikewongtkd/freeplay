@@ -54,7 +54,7 @@ function gapAt(camera, time) {
   );
 }
 function marker(review, type, time, label, className) {
-  if (time < state.timelineRange.start) return "";
+  if (time < state.timelineRange.start || (state.timelineWindow && time > state.timelineRange.end)) return "";
   return `<button class="annotation-marker ${className}" style="left:${px(time)}px" data-review-id="${review.id}" data-time="${time}" title="${reviewName(review)} · ${label}: ${timeLabel(time, true)}"><span>${type === "rm" ? reviewName(review) : label}</span></button>`;
 }
 
@@ -145,11 +145,13 @@ export const timelineController = {
   },
   renderAnnotations() {
     const orphan = orphanAur();
-    const orphanMarker = orphan && orphan.aur >= state.timelineRange.start
+    const orphanMarker = orphan && orphan.aur >= state.timelineRange.start && (!state.timelineWindow || orphan.aur <= state.timelineRange.end)
       ? `<button class="annotation-marker aur-mark orphan-aur-mark" data-orphan-aur="true" data-time="${orphan.aur}" style="left:${px(orphan.aur)}px" title="Orphaned Action — Review Marker required"><span>Action · RM required</span></button>` : "";
     $("#timelineAnnotations").html(
       state.reviewHistory
-        .filter((review) => review.rm >= state.timelineRange.start)
+        .filter((review) => state.timelineWindow
+          ? [review.rm,review.aur].some(time => time != null && time >= state.timelineRange.start && time <= state.timelineRange.end)
+          : review.rm >= state.timelineRange.start)
         .map((review) => {
           const className = `${review.side || "chung"} ${review.issueType === "technical" ? "technical" : ""} ${review.origin === "referee" ? "referee" : ""}`;
           const locked =
@@ -232,7 +234,7 @@ export const timelineController = {
         tick.textContent = elapsedLabel(time);
       },
     );
-    const endSource = state.timelineFixedEnd
+    const endSource = state.timelineWindow ? state.timelineEndSource : state.timelineFixedEnd
       ? "recording end"
       : timelineGrowthPaused()
         ? "paused"

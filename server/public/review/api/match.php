@@ -113,6 +113,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 $body = ivr_body();
+$matchScope = ($body['scope'] ?? '') === 'match' && !in_array($body['action'] ?? '', ['select','start','stop'], true);
+if ($matchScope) unset($body['start']);
 $selecting = ($body['action'] ?? '') === 'select';
 $stopping = ($body['action'] ?? '') === 'stop';
 $matchNumber = trim((string) ($body['matchNumber'] ?? ''));
@@ -136,6 +138,20 @@ try {
     $find = $db->prepare('SELECT * FROM ivr_matches WHERE match_number=? AND round_number=?');
     $find->execute([$matchNumber, $round]);
     $existing = $find->fetch() ?: null;
+
+    if (($body['action'] ?? '') === 'delete-round') {
+        if ($existing === null) throw new RuntimeException('The scheduled round was not found.');
+        $owner = $db->prepare('SELECT ring_number FROM ivr_rings WHERE id=?');
+        $owner->execute([$existing['ring_id']]);
+        if ((int) $owner->fetchColumn() !== $requestedRing || (isset($body['matchId']) && (int) $body['matchId'] !== (int) $existing['id'])) throw new InvalidArgumentException('This round has changed. Refresh the match report before deleting it.');
+        if ($existing['status'] !== 'scheduled' || $existing['started_at_epoch_us'] !== null || $existing['ended_at_epoch_us'] !== null || $existing['recording_start_epoch_us'] !== null) throw new InvalidArgumentException('Only an unused scheduled round can be deleted.');
+        $linked = $db->prepare('SELECT EXISTS(SELECT 1 FROM ivr_review_requests WHERE match_id=?) OR EXISTS(SELECT 1 FROM ivr_orphan_aurs WHERE match_id=?) OR EXISTS(SELECT 1 FROM ivr_orphan_aur_history WHERE match_id=?)');
+        $linked->execute([$existing['id'],$existing['id'],$existing['id']]);
+        if ($linked->fetchColumn()) throw new InvalidArgumentException('This round has review or action data and cannot be deleted.');
+        $db->prepare('DELETE FROM ivr_matches WHERE id=?')->execute([$existing['id']]);
+        $db->commit();
+        ivr_json(['ok'=>true,'data'=>['deleted'=>true,'matchNumber'=>$matchNumber,'round'=>$round]]);
+    }
 
     if ($existing !== null) {
         $parent = $db->prepare('SELECT tournament_id FROM ivr_rings WHERE id=?');
@@ -220,8 +236,8 @@ try {
     foreach ($sides as $side => $details) {
         $oldId = $existing[$side . '_competitor_id'] ?? null;
         $old = $competitorDetails($oldId === null ? null : (int) $oldId);
-        $changedSides[$side] = !$selecting && ($body['action'] ?? '') !== 'start'
-            && ($old['display_name'] !== $details['name'] || ($old['team_name'] ?? '') !== $details['team']);
+        $changedSides[$side] = $matchScope || (!$selecting && ($body['action'] ?? '') !== 'start'
+            && ($old['display_name'] !== $details['name'] || ($old['team_name'] ?? '') !== $details['team']));
         $sideIds[$side] = $saveCompetitor($oldId === null ? null : (int) $oldId, $details['name'], $details['team'], $tournamentId);
     }
     $chungId = $sideIds['chung']; $hongId = $sideIds['hong'];
@@ -254,6 +270,22 @@ try {
                 }
                 $db->prepare('UPDATE ivr_matches SET ' . $side . '_competitor_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=?')->execute([$idsByTournament[$parent], $target['id']]);
             }
+        }
+    }
+
+    if ($matchScope) {
+        // Only the shared report fields propagate; round-specific values
+        // on the other rounds remain unchanged.
+        $rounds = $db->prepare('SELECT m.id,r.tournament_id FROM ivr_matches m JOIN ivr_rings r ON r.id=m.ring_id WHERE m.match_number=?');
+        $rounds->execute([$matchNumber]);
+        foreach ($rounds->fetchAll() as $target) {
+            $ringStatement = $db->prepare('INSERT INTO ivr_rings(tournament_id,ring_number) VALUES (?,?) ON CONFLICT(tournament_id,ring_number) DO NOTHING');
+            $ringStatement->execute([$target['tournament_id'],$requestedRing]);
+            $ringStatement = $db->prepare('SELECT id FROM ivr_rings WHERE tournament_id=? AND ring_number=?');
+            $ringStatement->execute([$target['tournament_id'],$requestedRing]);
+            $targetRing = (int) $ringStatement->fetchColumn();
+            $db->prepare('UPDATE ivr_matches SET ring_id=?,division=?,stage=?,updated_at=CURRENT_TIMESTAMP WHERE id=?')->execute([$targetRing,trim((string) ($body['division'] ?? '')) ?: null,trim((string) ($body['stage'] ?? '')) ?: null,$target['id']]);
+            $db->prepare('UPDATE ivr_review_requests SET ring_id=?,updated_at=CURRENT_TIMESTAMP WHERE match_id=?')->execute([$targetRing,$target['id']]);
         }
     }
 

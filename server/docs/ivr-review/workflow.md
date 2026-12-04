@@ -149,3 +149,21 @@ Existing PHP session records are not automatically imported. Retain any needed h
 - `public/review/includes/review-schema.php`: idempotent additive orphan-table initialization for existing databases.
 - `public/review/report.php`: database-backed review report and request links.
 - `deploy/db/schema.sql`: database schema shared by the interactive review API and reports.
+
+## Timeline URL ranges
+
+`/review/index.php` accepts `start` and `end` as finite, nonnegative Unix timestamps in seconds, including fractional seconds. Either may be omitted to retain that bound from the normal timeline. If the resulting start is after the end, the bounds are swapped. For example: `index.php?ring=1&start=1795824060&end=1795824120`.
+
+Use `match=101&rest=1` to view the interval from the recorded end of round 1 to the recorded start of round 2. If round 2 is absent or has not started, the interval ends at the current server time when the page opens. `rest=2` similarly covers the break after round 2. Rest requires an explicit `match` parameter; it is ignored without one. When paired with a match it takes precedence over explicit `start`/`end`, uses the preceding round as the match context, and determines the ring when `ring` is omitted. A missing preceding round/end or invalid range produces a warning and leaves the normal timeline in place.
+
+URL ranges open paused at their start and retain their bounds during clock updates and seeking. If `request` is also supplied, that request remains selected and its requested cursor position is clamped into the URL range. Review markers outside the range do not expand it. Go Live, changing the match/round, or starting/stopping a round restores normal timeline behavior. These parameters change playback presentation, not recorded match or review data.
+
+## Match report grouping
+
+The Matches page groups all rounds under one match number, sorted by ring and natural match-number order. Ring, Division, Stage, Chung, and Hong appear once above the round table, along with one **Edit Match** button. The match header shows round 1’s start date and time. Each round has its own status, recording start/end times, and camera-icon **Round x** link. When round x+1 also exists, a **Rest x** link opens the interval between those rounds using `match` and `rest=x`. The match-level editor hides the Round field and omits the round number from its title. Action buttons remain hidden in print.
+
+Shared fields shown on a match card come from its most recently updated round until the next match edit. Saving **Edit Match** on this page applies Ring, Division, Stage, Chung, and Hong across all rounds with that match number. Each round keeps its own status and recording boundaries. The existing match editor still provides the selected round’s officials and quotas; those fields are not propagated to other rounds.
+
+Unused Scheduled rounds show a **Delete** button beside their status on the Matches page. Deletion removes that round from the database and refreshes the card and its Round/Rest links. The server rejects deletion if the round has started, has recording boundaries, or has any review request, orphaned action, or action history. Other rounds and competitor records are retained.
+
+After the last existing round’s **Round x** link, a camera-icon **Between** link opens the interval from that round’s recorded end to the earliest later match start on the same ring. Matches with no actual start are not considered. If no later match has started, **After** opens the interval through the server time when the review page opens (`end=now`). The button is disabled until the last round has a recorded end. These links use timestamps rather than match-number ordering and are hidden in print with the other round actions.

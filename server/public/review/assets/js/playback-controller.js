@@ -3,7 +3,7 @@ import { state, notify, update, activeReview, selectedReview, syncSelectedReview
 const frame = 1 / 30;
 export function requestPlaybackLimit() {
   const review = selectedReview();
-  return state.activeReviewId || !review ? undefined : Math.max(review.rm, review.aur ?? review.rm);
+  return state.timelineWindow || state.activeReviewId || !review ? undefined : Math.max(review.rm, review.aur ?? review.rm);
 }
 
 export function timelineGrowthPaused() {
@@ -65,6 +65,8 @@ export const playbackController = {
   },
   goLive(liveEdge = state.liveEdge) {
     if (activeReview()) { this.seekTo(activeReview().rm); return; }
+    state.timelineWindow = null;
+    state.timelineEndSource = null;
     state.timelinePaused = false;
     state.timelineFixedEnd = false;
     if (Number.isFinite(liveEdge)) state.liveEdge = Math.max(state.timelineRange.start, liveEdge);
