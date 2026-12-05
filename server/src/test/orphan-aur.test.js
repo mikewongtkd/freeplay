@@ -70,6 +70,17 @@ test('database API permits one orphan per match/round, requires move confirmatio
   assert.equal((await bootFor('request=r999')).request,null);assert.match((await bootFor('request=r999')).requestError,/not found/);
   assert.equal((await bootFor('request=r001&ring=2')).request,null);
   assert.match(reportHtml,/request=R001/);assert.match(reportHtml,/> Review<\/a>/);
+  const originalReason=saved.reason;
+  result=await post({action:'annotate',reviewId,annotation:{issues:['Technical points','Head Kick (no head PSS)']}});assert.equal(result.status,200);assert.deepEqual(result.json.data.review.issues,['Technical points','Head Kick (no head PSS)']);assert.equal(result.json.data.review.reason,originalReason);
+  const issueRow=spawnSync(php,['-r',`$db=new PDO('sqlite:'.$argv[1]);$q=$db->prepare('SELECT issues_json FROM ivr_review_requests WHERE public_id=?');$q->execute([$argv[2]]);echo $q->fetchColumn();`,database,reviewId],{encoding:'utf8'});assert.equal(issueRow.status,0,issueRow.stderr);assert.deepEqual(JSON.parse(issueRow.stdout),['Technical points','Head Kick (no head PSS)']);
+  const issuesReport=await (await fetch(reportUrl)).text();assert.match(issuesReport,/Technical points, Head Kick \(no head PSS\)/);
+  result=await post({action:'annotate',reviewId,annotation:{issues:[]}});assert.equal(result.status,200);assert.deepEqual(result.json.data.review.issues,[]);assert.equal(result.json.data.review.reason,originalReason);
+  const emptyIssues=await (await fetch(url+'?ring=1')).json();assert.deepEqual(emptyIssues.data.reviews.find(review=>review.id===reviewId).issues,[]);
+  const noneReport=await (await fetch(reportUrl)).text();assert.match(noneReport,/Issues Found<\/div><div>None<\/div>/);
+  const emptyRow=spawnSync(php,['-r',`$db=new PDO('sqlite:'.$argv[1]);$q=$db->prepare('SELECT issues_json FROM ivr_review_requests WHERE public_id=?');$q->execute([$argv[2]]);echo $q->fetchColumn();`,database,reviewId],{encoding:'utf8'});assert.equal(emptyRow.status,0,emptyRow.stderr);assert.equal(emptyRow.stdout,'[]');
+assert.equal((await post({action:'annotate',reviewId,annotation:{issues:['One','Two','Three']}})).status,400);assert.equal((await post({action:'annotate',reviewId,annotation:{issues:['One',null]}})).status,400);
+  result=await post({action:'annotate',reviewId,annotation:{issues:['Punch misidentification']}});assert.equal(result.status,200);assert.deepEqual(result.json.data.review.issues,['Punch misidentification']);assert.equal(result.json.data.review.reason,originalReason);
+  const issuesReload=await (await fetch(url+'?ring=1')).json();assert.deepEqual(issuesReload.data.reviews.find(review=>review.id===reviewId).issues,['Punch misidentification']);
   const firstMove=await post({action:'move-request',reviewId,time:140,expectedTime:125});assert.equal(firstMove.status,200);assert.equal(firstMove.json.data.review.rst,saved.rst);assert.equal(firstMove.json.data.review.decisionAt,saved.decisionAt);assert.equal(firstMove.json.data.review.result,'accepted');
   assert.equal((await post({action:'move-request',reviewId,time:145,expectedTime:125})).status,409);
   result=await post({action:'move-request',reviewId,time:150,expectedTime:140});assert.equal(result.status,200);assert.deepEqual(result.json.data.review.annotation.repositionedFrom,[140,125]);assert.match(result.json.data.review.annotation.notes,/^Persistent note\nRepositioned from: /);

@@ -104,10 +104,50 @@ export function fillAnnotationReasons(review) {
   if (opponentGamJeomReasons.includes(gamJeom))
     document.getElementById("annotationGamJeomReason").value = gamJeom;
   updateAnnotationReasonDetails();
+  fillAnnotationIssues(review);
 }
 export function annotationReason(review, fields) {
   const saved = review.annotation?.reason || review.reason || review.issues?.[0] || "Reason pending";
   if (fields.reason === saved && !reasonOptions(review.origin, review.issueType).includes(fields.reason))
     return saved;
   return requestReason({ ...fields, origin: review.origin, issueType: review.issueType });
+}
+
+export function updateAnnotationIssueDetails(number) {
+  updateReasonDetails(`annotationIssue${number}`);
+}
+
+export function fillAnnotationIssues(review) {
+  for (const number of [1,2]) {
+    const prefix = `annotationIssue${number}`;
+    const options = reasonOptions(review.origin, review.issueType).filter(value => value !== "Reason pending");
+    const stored = review.issues?.[number-1];
+    const saved = stored == null || stored === 'Reason pending' ? 'None' : stored;
+    const parsed = parseReason(saved);
+    const knownDetail = parsed.reason !== 'Gam-jeom for the opponent' || !parsed.detail || opponentGamJeomReasons.includes(parsed.detail);
+    const value = options.includes(parsed.reason) && knownDetail ? parsed.reason : saved;
+    options.unshift('None');
+    if (!options.includes(value)) options.push(value);
+    const select = document.getElementById(`${prefix}Reason`);
+    setOptions(select, options); select.value = value;
+    setOptions(document.getElementById(`${prefix}GamJeomReason`), opponentGamJeomReasons);
+    document.getElementById(`${prefix}ReasonOther`).value = value === 'Other' ? parsed.detail : '';
+    if (opponentGamJeomReasons.includes(parsed.detail)) document.getElementById(`${prefix}GamJeomReason`).value = parsed.detail;
+    updateAnnotationIssueDetails(number);
+  }
+}
+
+export function annotationIssues(review, fields) {
+  const options = reasonOptions(review.origin, review.issueType).filter(value => value !== "Reason pending");
+  const issues = [];
+  for (const number of [1,2]) {
+    const reason = fields[`issue${number}`];
+    if (reason === 'None') continue;
+    if (reason === 'Reason pending') throw new Error('Choose an issue found or None.');
+    const saved = review.issues?.[number-1] ?? (number === 1 ? review.reason || options[0] : undefined);
+    if (reason === saved && !options.includes(reason)) issues.push(saved);
+    else issues.push(requestReason({origin:review.origin,issueType:review.issueType,reason,
+      reasonOther:fields[`issue${number}Other`],gamJeomReason:fields[`issue${number}GamJeom`]}));
+  }
+  return issues;
 }

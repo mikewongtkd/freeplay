@@ -1,5 +1,5 @@
 import {fillAnnotationTimes} from "./annotation-times.js";
-import {fillAnnotationReasons, updateAnnotationReasonDetails, annotationReason} from './request-reasons.js';
+import {fillAnnotationReasons, updateAnnotationReasonDetails, annotationReason, updateAnnotationIssueDetails, annotationIssues} from './request-reasons.js';
 
 const modal = document.getElementById('annotationModal');
 const form = document.getElementById('annotationForm');
@@ -50,14 +50,16 @@ modal.addEventListener('show.bs.modal', async event => {
 });
 modal.addEventListener('hide.bs.modal', event => { if (saving) event.preventDefault(); else generation++; });
 field('Reason').addEventListener('change', updateAnnotationReasonDetails);
+for (const number of [1,2]) field(`Issue${number}Reason`).addEventListener('change', () => updateAnnotationIssueDetails(number));
 form.addEventListener('submit', async event => {
   event.preventDefault();
   if (!review || saving || !form.reportValidity()) return;
-  const annotation = Object.fromEntries(new FormData(form).entries());
-  annotation.reason = annotationReason(review, annotation);
-  saving = true;
-  save.disabled = true;
   try {
+    const annotation = Object.fromEntries(new FormData(form).entries());
+    annotation.reason = annotationReason(review, annotation);
+    annotation.issues = annotationIssues(review, annotation);
+    saving = true;
+    save.disabled = true;
     await api({action:'annotate',ring,reviewId:review.id,annotation});
     window.location.reload();
   } catch (error) { message(error.message); save.disabled = false; saving = false; }

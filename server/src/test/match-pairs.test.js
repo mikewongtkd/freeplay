@@ -138,6 +138,16 @@ test('match upsert keeps ID across date/ring changes and creates new rounds rega
   assert.match(matchesHtml,/<td class="text-end d-print-none">/);
   assert.match(matchesHtml,/<th class="d-print-none">/);
   const reportPage=await fetch(`http://127.0.0.1:${port}/review/report.php`);const reportHtml=await reportPage.text();assert.match(reportHtml,/Edit IVR Report/);assert.match(reportHtml,/data-review-id=/);assert.equal((reportHtml.match(/id="annotationModal"/g)||[]).length,1);assert.doesNotMatch(reportHtml,/id="matchModal"/);
+  for (const page of ['matches.php','report.php']) {
+    const ordinary=await (await fetch(`http://127.0.0.1:${port}/review/${page}`)).text();assert.doesNotMatch(ordinary,/id="closeReportTab"/);assert.doesNotMatch(ordinary,/report-tab\.js/);
+    for (const flag of ['1','true','yes','2']) {
+      const tab=await (await fetch(`http://127.0.0.1:${port}/review/${page}?ring=1&newTab=${flag}`)).text();assert.match(tab,/id="closeReportTab"/);assert.match(tab,/report-tab\.js/);assert.match(tab,/<input type="hidden" name="newTab" value="1">/);assert.match(tab,/\?newTab=1">Clear/);
+    }
+    for (const flag of ['0','false','off','no','']) {const tab=await (await fetch(`http://127.0.0.1:${port}/review/${page}?newTab=${flag}`)).text();assert.doesNotMatch(tab,/id="closeReportTab"/);}
+  }
+  const reviewNav=await (await fetch(`http://127.0.0.1:${port}/review/index.php?ring=1`)).text();
+  assert.match(reviewNav,/href="\/review\/matches\.php\?ring=1&amp;newTab=1" target="_blank" rel="noopener"/);
+  assert.match(reviewNav,/href="\/review\/report\.php\?ring=1&amp;newTab=1" target="_blank" rel="noopener"/);
   const reportEdited=await save({matchNumber:'CUSTOM',chungName:'Edited competitor'});
   assert.equal(reportEdited.status,200,JSON.stringify(reportEdited.json));assert.equal(reportEdited.json.data.match.id,900);
   assert.equal(reportEdited.json.data.match.status,'completed');assert.equal(reportEdited.json.data.match.recordingEnd,1795824060);

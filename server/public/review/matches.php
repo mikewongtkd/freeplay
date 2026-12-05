@@ -163,12 +163,13 @@ require __DIR__ . '/includes/header.php';
       </p>
     </div>
     <form class="d-flex align-items-end gap-2" method="get" action="/review/matches.php">
+      <?php if ($reportNewTab): ?><input type="hidden" name="newTab" value="1"><?php endif; ?>
       <div>
         <label class="form-label small mb-1" for="matchesRing">Filter by ring</label>
         <input id="matchesRing" class="form-control form-control-sm" type="number" name="ring" min="1" max="14" value="<?= $ring === null ? '' : (int) $ring ?>" placeholder="All">
       </div>
       <button class="btn btn-sm btn-primary" type="submit">Apply</button>
-      <?php if ($ring !== null): ?><a class="btn btn-sm btn-outline-secondary" href="/review/matches.php">Clear</a><?php endif; ?>
+      <?php if ($ring !== null): ?><a class="btn btn-sm btn-outline-secondary" href="/review/matches.php<?= $reportNewTab ? '?newTab=1' : '' ?>">Clear</a><?php endif; ?>
     </form>
   </div>
 

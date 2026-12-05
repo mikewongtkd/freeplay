@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-function fp_admin_navigation(string $current, ?string $indicator = null): void
+function fp_admin_navigation(string $current, ?string $indicator = null, bool $closeTab = false): void
 {
     $pages = [
         'dashboard' => ['/index.php', 'Dashboard'],
@@ -25,7 +25,7 @@ function fp_admin_navigation(string $current, ?string $indicator = null): void
           <?php endforeach; ?>
           </ul>
         </div>
-        <?php if ($current === 'report'): ?>
+        <?php if ($closeTab && in_array($current, ['matches','report'], true)): ?>
           <button id="closeReportTab" class="btn btn-sm btn-outline-light d-print-none" type="button">Close ✖</button>
         <?php elseif ($indicator === 'live'): ?>
           <span id="liveCount" class="badge text-bg-secondary">0 LIVE</span>

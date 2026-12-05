@@ -20,7 +20,7 @@ test(`Stop Round saves the current pair once and ${hasReviews ? 'offers the repo
   assert.equal(state.match.round,2);assert.equal(state.round,2);assert.equal(state.roundPhase,'stopped');
   assert.equal(toasts[0].tone,'info');assert.match(toasts[0].message,/Round 2 has been stopped/);
   assert.deepEqual(dialogs, hasReviews ? ['roundReportModal'] : []);
-  assert.equal(reportLink.href, hasReviews ? '/review/report.php?match=101&round=2' : undefined);
+  assert.equal(reportLink.href, hasReviews ? '/review/report.php?match=101&round=2&newTab=1' : undefined);
   await context.dispatch('stop-round');assert.equal(calls.length,1);
   assert.doesNotMatch(app,/confirmMatchRoundStart|confirmRoundAdvance|roundController\.advance/);
 });

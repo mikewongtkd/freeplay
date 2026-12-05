@@ -230,6 +230,18 @@ switch ($action) {
     case 'annotate':
         if (!in_array($review['status'], ['completed', 'resolved_without_review'], true)) ivr_json(['ok' => false, 'error' => ['code' => 'invalid_state', 'message' => 'Finalize or resolve the request before post-review annotation.']], 409);
         $annotation = (array) ($body['annotation'] ?? []);
+        if (array_key_exists('issues', $annotation)) {
+            $issues = $annotation['issues'];
+            if (!is_array($issues) || !array_is_list($issues) || count($issues) > 2
+                || count(array_filter($issues, static fn($issue): bool => is_string($issue) && trim($issue) !== '')) !== count($issues)) {
+                ivr_json(['ok'=>false,'error'=>['code'=>'invalid_issues','message'=>'Choose up to two valid issues, or None.']], 400);
+            }
+            $review['issues'] = array_map('trim', $issues);
+        }
+        // Issues are authoritative in ivr_review_requests.issues_json, not annotation metadata.
+        unset($annotation['issues']);
+        foreach ([1,2] as $number) unset($annotation['issue'.$number], $annotation['issue'.$number.'Other'], $annotation['issue'.$number.'GamJeom']);
+
         try {
             $requestTime = array_key_exists('requestTime', $annotation) ? ivr_annotation_time($annotation['requestTime'], (float) $review['rm']) : $review['rm'];
             $actionTime = array_key_exists('actionTime', $annotation)

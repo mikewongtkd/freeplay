@@ -102,18 +102,18 @@ function ivr_report_time(mixed $epochUs): string
 function ivr_report_status_class(string $status): string
 {
     return match ($status) {
-        'active' => 'text-bg-success',
+        'active' => 'text-bg-warning',
         'selected' => 'text-bg-info',
-        'completed', 'resolved_without_review' => 'text-bg-primary',
-        'cancelled' => 'text-bg-danger',
+        'completed' => 'text-bg-success',
+        'cancelled', 'resolved_without_review' => 'text-bg-secondary',
         default => 'text-bg-secondary',
     };
 }
 
-function ivr_report_json_list(?string $json): string
+function ivr_report_json_list(?string $json, string $emptyLabel = '—'): string
 {
     $values = json_decode($json ?: '[]', true);
-    if (!is_array($values) || $values === []) return '—';
+    if (!is_array($values) || $values === []) return $emptyLabel;
     return implode(', ', array_map(static fn (mixed $value): string => (string) $value, $values));
 }
 
@@ -126,6 +126,7 @@ require __DIR__ . '/includes/header.php';
       <p class="text-secondary mb-0"><?= htmlspecialchars($tournamentName, ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars($headerContext, ENT_QUOTES, 'UTF-8') ?></p>
     </div>
     <form class="d-flex flex-wrap align-items-end gap-2" method="get" action="/review/report.php">
+      <?php if ($reportNewTab): ?><input type="hidden" name="newTab" value="1"><?php endif; ?>
       <div>
         <label class="form-label small mb-1" for="reportRing">Ring</label>
         <input id="reportRing" class="form-control form-control-sm" type="number" name="ring" min="1" max="14" value="<?= $ring === null ? '' : (int) $ring ?>" placeholder="All">
@@ -139,7 +140,7 @@ require __DIR__ . '/includes/header.php';
         <input id="reportRound" class="form-control form-control-sm" type="number" name="round" min="1" value="<?= $round ?? '' ?>" placeholder="All">
       </div>
       <button class="btn btn-sm btn-primary" type="submit">Apply</button>
-      <?php if ($ring !== null || $matchNumber !== '' || $round !== null || $parameterErrors !== []): ?><a class="btn btn-sm btn-outline-secondary" href="/review/report.php">Clear</a><?php endif; ?>
+      <?php if ($ring !== null || $matchNumber !== '' || $round !== null || $parameterErrors !== []): ?><a class="btn btn-sm btn-outline-secondary" href="/review/report.php<?= $reportNewTab ? '?newTab=1' : '' ?>">Clear</a><?php endif; ?>
     </form>
   </div>
 
@@ -179,7 +180,7 @@ require __DIR__ . '/includes/header.php';
         <div class="card-body">
           <div class="row g-3">
             <div class="col-md-4"><div class="small text-secondary">Request</div><div><?= htmlspecialchars(ucfirst((string) $review['origin']), ENT_QUOTES, 'UTF-8') ?> · <?= $review['issue_type'] === 'technical' ? 'Technical (Green)' : 'Team (Red or Blue)' ?></div><div><?= htmlspecialchars((string) ($review['reason'] ?: 'Reason not recorded'), ENT_QUOTES, 'UTF-8') ?></div></div>
-            <div class="col-md-4"><div class="small text-secondary">Issues</div><div><?= htmlspecialchars(ivr_report_json_list($review['issues_json']), ENT_QUOTES, 'UTF-8') ?></div><div class="small text-secondary mt-2">Cameras reviewed</div><div><?= htmlspecialchars(ivr_report_json_list($review['cameras_reviewed_json']), ENT_QUOTES, 'UTF-8') ?></div></div>
+            <div class="col-md-4"><div class="small text-secondary">Issues Found</div><div><?= htmlspecialchars(ivr_report_json_list($review['issues_json'], 'None'), ENT_QUOTES, 'UTF-8') ?></div><div class="small text-secondary mt-2">Cameras reviewed</div><div><?= htmlspecialchars(ivr_report_json_list($review['cameras_reviewed_json']), ENT_QUOTES, 'UTF-8') ?></div></div>
             <div class="col-md-4"><div class="small text-secondary">Result</div><div><?= htmlspecialchars($review['result'] === null ? 'Pending' : ucwords(str_replace('_', ' ', (string) $review['result'])), ENT_QUOTES, 'UTF-8') ?></div><div class="small text-secondary mt-2">Quota outcome</div><div><?= htmlspecialchars($review['quota_outcome'] === null ? '—' : ucwords(str_replace('_', ' ', (string) $review['quota_outcome'])), ENT_QUOTES, 'UTF-8') ?></div></div>
           </div>
           <?php if ($review['annotation_reason'] || $review['review_jury']): ?>
@@ -191,7 +192,7 @@ require __DIR__ . '/includes/header.php';
           <hr>
           <div class="row g-3 small">
             <div class="col-md-4"><span class="text-secondary">Requested:</span><br><?= ivr_report_time($review['request_mark_epoch_us']) ?></div>
-            <div class="col-md-4"><span class="text-secondary">AUR:</span><br><?= ivr_report_time($review['aur_epoch_us']) ?></div>
+            <div class="col-md-4"><span class="text-secondary">Action:</span><br><?= ivr_report_time($review['aur_epoch_us']) ?></div>
             <div class="col-md-4"><span class="text-secondary">Decision:</span><br><?= ivr_report_time($review['decided_at_epoch_us']) ?><?= $review['review_duration_ms'] === null ? '' : '<br>' . number_format((int) $review['review_duration_ms'] / 1000, 3) . ' s' ?></div>
           </div>
           <?php if ($review['explanation'] || $review['notes'] || $review['recommendations']): ?>
@@ -209,15 +210,6 @@ require __DIR__ . '/includes/header.php';
 <script src="/vendor/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
 <script src="/vendor/jquery/3.7.1/jquery.min.js"></script>
 <script type="module" src="/review/assets/js/report-editor.js"></script>
-<script>
-$(() => {
-  $('#closeReportTab').off( 'click' ).click(() => {
-    console.log('Closing report tab...'); // MW
-    window.close();
-    // A browser can refuse to close a tab that the app did not open.
-    window.setTimeout(() => window.alert('Use your browser’s close-tab command to close this report.'), 100);
-  });
-});
-</script>
+
 </body>
 </html>

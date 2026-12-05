@@ -21,6 +21,22 @@
           <label class="form-label" for="annotationGamJeomReason">Opponent's <em>gam-jeom</em></label>
           <select id="annotationGamJeomReason" name="gamJeomReason" class="form-select" disabled></select>
         </div>
+        <div class="col-12"><div class="row g-3">
+          <?php foreach ([1,2] as $issueNumber): $issuePrefix = 'annotationIssue' . $issueNumber; ?>
+          <div class="col-md-6">
+            <label class="form-label" for="<?= $issuePrefix ?>Reason">Issues Found <?= $issueNumber ?></label>
+            <select id="<?= $issuePrefix ?>Reason" name="issue<?= $issueNumber ?>" class="form-select" required></select>
+            <div id="<?= $issuePrefix ?>ReasonOtherGroup" class="mt-2 d-none">
+              <label class="form-label" for="<?= $issuePrefix ?>ReasonOther">Other issue details</label>
+              <input id="<?= $issuePrefix ?>ReasonOther" name="issue<?= $issueNumber ?>Other" class="form-control" disabled>
+            </div>
+            <div id="<?= $issuePrefix ?>GamJeomGroup" class="mt-2 d-none">
+              <label class="form-label" for="<?= $issuePrefix ?>GamJeomReason">Opponent's <em>gam-jeom</em></label>
+              <select id="<?= $issuePrefix ?>GamJeomReason" name="issue<?= $issueNumber ?>GamJeom" class="form-select" disabled></select>
+            </div>
+          </div>
+          <?php endforeach; ?>
+        </div></div>
         <div class="col-md-6"><label class="form-label" for="annotationResult">Result</label><input id="annotationResult" name="result" class="form-control" readonly></div>
         <div class="col-12"><label class="form-label" for="annotationExplanation">Explanation</label><textarea id="annotationExplanation" name="explanation" class="form-control" rows="3"></textarea></div>
         <div class="col-12"><label class="form-label" for="annotationNotes">Notes</label><textarea id="annotationNotes" name="notes" class="form-control" rows="2"></textarea></div>

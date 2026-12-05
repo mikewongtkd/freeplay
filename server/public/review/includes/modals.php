@@ -67,7 +67,7 @@
     <div class="modal-footer">
       <span class="small text-secondary me-auto"><kbd>Esc</kbd> dismiss · <kbd>Enter</kbd> open</span>
       <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Dismiss</button>
-      <a id="openRoundReport" class="btn btn-primary" href="/review/report.php" target="_blank" rel="noopener">Open IVR report</a>
+      <a id="openRoundReport" class="btn btn-primary" href="/review/report.php?newTab=1" target="_blank" rel="noopener">Open IVR report</a>
     </div>
   </div></div>
 </div>

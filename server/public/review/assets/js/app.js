@@ -4,7 +4,7 @@ import {fillAnnotationTimes} from "./annotation-times.js";
 import { installMarkerDrag } from "./marker-drag.js";
 import { matchChoice, matchRoundPhase } from "./match-inputs.js";
 import { roundController } from "./round-controller.js";
-import { parseReason, requestReason, updateRequestReasons, updateRequestReasonDetails, fillAnnotationReasons, updateAnnotationReasonDetails, annotationReason } from "./request-reasons.js";
+import { parseReason, requestReason, updateRequestReasons, updateRequestReasonDetails, fillAnnotationReasons, updateAnnotationReasonDetails, annotationReason, updateAnnotationIssueDetails, annotationIssues } from "./request-reasons.js";
 import {
   state,
   subscribe,
@@ -1026,7 +1026,7 @@ async function dispatch(action, element) {
         renderReview(); updateTimeSensitiveValues();
         toast(`Round ${state.match.round} has been stopped.`, "info");
         if (response.data.hasReviews) {
-          const filters = new URLSearchParams({match: state.match.number, round: state.match.round});
+          const filters = new URLSearchParams({match: state.match.number, round: state.match.round, newTab: 1});
           document.getElementById("openRoundReport").href = `/review/report.php?${filters}`;
           bootstrap.Modal.getOrCreateInstance(document.getElementById("roundReportModal")).show();
         }
@@ -1226,6 +1226,7 @@ async function bootstrapApp() {
     $("#annotationModal").on("show.bs.modal", fillAnnotation);
     $("#annotationForm").on("submit", saveAnnotation);
     $("#annotationReason").on("change", updateAnnotationReasonDetails);
+    for (const number of [1,2]) $("#annotationIssue" + number + "Reason").on("change", () => updateAnnotationIssueDetails(number));
     $("#matchModal").on("show.bs.modal", async (event) => {
       if (matchSelectionBusy) {
         event.preventDefault(); await matchSelectionPromise;
@@ -1304,6 +1305,7 @@ async function saveAnnotation(event) {
   try {
     const annotation = Object.fromEntries(new FormData(form).entries());
     annotation.reason = annotationReason(review, annotation);
+    annotation.issues = annotationIssues(review, annotation);
     await reviewController.annotate(annotation);
     bootstrap.Modal.getInstance(document.getElementById("annotationModal"))?.hide();
     toast("Post-review annotation saved.", "success");
