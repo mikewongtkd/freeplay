@@ -16,7 +16,7 @@ The proposed design has three cooperating server components on the same physical
 | --- | --- | --- |
 | PSSEL adapter | TCP 6000 | Receive Windows PSS connections, frame and parse messages, timestamp receipts, maintain per-source context, and queue delivery. |
 | FreePlay ingestion server | HTTP/WebSocket 9000, or `fpConf.port` | Existing video ingestion/replay plus proposed PSSEL event intake, persistence coordination, history queries, and live notifications. |
-| FreePlay PHP/web server | HTTP 3137 in the Docker deployment, or the configured native web port, commonly 80 | Serve registration, Network Management, IVR, and report pages; store PSS registrations and read persisted events. |
+| FreePlay IVR Review server | HTTP 3137 in the Docker deployment, or the configured native web port, commonly 80 | Serve registration, Network Management, IVR, and report pages; store PSS registrations and read persisted events. |
 
 The Windows PSS computer is distinct from the Chromebook running IVR. Existing reviewer discovery in `network-laptops.json` must not assign PSS sources to rings.
 
@@ -26,10 +26,10 @@ Current code has camera WebSockets and HTTP APIs on the Node listener. `public/r
 
 ### 2.1 Registration before scoring
 
-1. The PSS operator opens the proposed `/admin/network/pssel.php` page on the **Windows PSS computer**, using the PHP/web server's normal port.
+1. The PSS operator opens the proposed `/admin/network/pssel.php` page on the **Windows PSS computer**, using the IVR Review server's normal port.
 2. The operator selects a ring. The proposed PHP endpoint `/admin/network/pssel-api.php` receives a same-origin registration POST.
-3. PHP obtains the browser's actual connection address from the web server. The browser does not submit a trusted source IP. Trusted reverse-proxy configuration must preserve the original client address; arbitrary forwarding headers are not accepted as identity.
-4. PHP transactionally stores a PSS source identity, normalized IP address, assigned ring, and mapping version in the shared FreePlay SQLite database.
+3. IVR-RS obtains the browser's actual connection address from the web server. The browser does not submit a trusted source IP. Trusted reverse-proxy configuration must preserve the original client address; arbitrary forwarding headers are not accepted as identity.
+4. IVR-RS transactionally stores a PSS source identity, normalized IP address, assigned ring, and mapping version in the shared FreePlay SQLite database.
 5. The page confirms the assigned ring and IP. The operator may close the browser and run the full-screen PSS application. Registration does not depend on a browser session staying open.
 6. The adapter looks up the connection's peer IP in that registry. On every complete incoming record, it checks the current mapping version through a short indexed read, so registration also takes effect for already-connected sources. Cached mappings may be used only with an equivalent version-refresh mechanism that does not silently retain an obsolete assignment.
 
@@ -58,7 +58,7 @@ For numeric match numbers, all but the final two digits identify the convention'
 ```mermaid
 flowchart LR
     PSS[Windows PSS app] -->|TCP 6000| Adapter[PSSEL adapter]
-    Operator[PSS operator browser] -->|Register ring| PHP[FreePlay PHP server]
+    Operator[PSS operator browser] -->|Register ring| PHP[FreePlay IVR Review server]
     PHP -->|Versioned source binding| DB[(FreePlay SQLite)]
     DB -->|Read source registry| Adapter
     Adapter --> Journal[(Adapter journal and outbox)]
