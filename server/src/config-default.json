@@ -8,6 +8,19 @@
     "db": "/data/freeplay.sqlite",
     "port": 9000,
     "videoDir": "/data/video",
-    "networkDevices": []
+    "networkDevices": [],
+    "pssel": {
+      "enabled": false,
+      "host": "0.0.0.0",
+      "port": 6000,
+      "tcp": true,
+      "udp": true,
+      "inputProfile": "auto",
+      "adapter": "fordaedo-gen3-fop",
+      "token": "",
+      "outboxPath": "var",
+      "maxPending": 10000,
+      "bindings": []
+    }
   }
 }

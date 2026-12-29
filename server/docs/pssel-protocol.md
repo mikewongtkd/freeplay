@@ -2,6 +2,8 @@
 
 **Status:** Proposed FreePlay integration contract, version 1; not implemented by this document.
 **Date:** 2026-12-28.
+
+**Implemented prototype:** [Setup and scope](../src/pssel/README.md). TCP/UDP reception, `fordaedo-gen3-fop` normalization, durable outbox, authenticated intake, asynchronous SQLite persistence, history and intake status now exist. Bindings currently come from configuration; PHP registration, SSE/live UI, automatic correlations, and derived decision classifications remain proposed. The detailed design below includes these future capabilities; it is not a claim that they all ship in the prototype.
 **Related documents:** [Architecture and deployment](pssel-architecture.md) · [Normalized messages](pssel-messages.md).
 
 ## 1. References and precedence

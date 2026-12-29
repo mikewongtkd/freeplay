@@ -68,3 +68,7 @@ the current configured timezone and timezone-aware day boundaries.
 ## Network Management
 
 Open **Network Management** in the navigation menu for server/worker status and per-ring camera/laptop latency checks. Laptops are detected when they open the review app. See [network-management.md](docs/network-management.md) for discovery, optional address overrides, and ping requirements.
+
+## PSSEL prototype
+
+A separate TCP/UDP scoring listener and the authenticated ingestion intake are available. PSSEL requires Node.js 22.13+, is disabled by default, and uses `fpConf.pssel` in `src/config.json`. See [PSSEL setup and tests](src/pssel/README.md) for source bindings, startup, replay fixtures, durability, and current limits. The IVR UI integration remains a later step.

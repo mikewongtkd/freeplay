@@ -22,6 +22,7 @@ const {parseFpv1Binary,validateHello,sequenceDelta,BUFFER_FLAG_KEY_FRAME,BUFFER_
 const {GopBuilder,GopReplayCache}=require('./gop');
 const {extractConfig,CodecConfigTracker,FragmentedMp4Recorder}=require('./recorder');
 const {ReplayService}=require('./replay-service');
+const {PsselService,PREFIX:PSSEL_PREFIX}=require('./pssel-service');
 const {createTestManager}=require('./test/test-manager');
 
 const ROOT=path.resolve(__dirname,fpConf.root||'..');
@@ -80,8 +81,10 @@ function liveView(s){const c=s.cache.getStats();return {streamId:s.streamId,stre
 
 const testManager=createTestManager({clock,db,liveStreams,protocol,recorder:{extractConfig,CodecConfigTracker,FragmentedMp4Recorder},replayCache:GopReplayCache,config,metrics,events:ingestEvents,root:ROOT,dbPath:DB_PATH,videoDir:VIDEO_DIR,testMode:process.env.FREEPLAY_TEST_MODE==='1'});
 const replayService=new ReplayService({db,liveStreams,root:ROOT,videoDir:VIDEO_DIR,camerasPerRing:config.camerasPerRing});
+const psselService=new PsselService({dbPath:DB_PATH,config:fpConf.pssel});
 const server=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://localhost');
+ if(u.pathname===PSSEL_PREFIX||u.pathname.startsWith(`${PSSEL_PREFIX}/`)){void psselService.handle(req,res,u);return;}
  if(u.pathname.startsWith('/api/ivr/v1/')){void replayService.handle(req,res,u);return;}
  res.setHeader('Content-Type','application/json');res.setHeader('Cache-Control','no-store');
  if(req.url.startsWith('/api/tests')){void testManager.handleHttp(req,res);return;}
@@ -117,7 +120,7 @@ wss.on('connection',(ws,req)=>{let state=null;ws.isAlive=true;ws.on('pong',()=>{
 
 const statsTimer=setInterval(()=>{const now=Date.now(),snapshot={};for(const s of liveStreams.values()){const seconds=Math.max((now-s.sampleAt)/1000,.001),dbuf=s.buffers-s.sampleBuffers,dbytes=s.bytes-s.sampleBytes;s.measuredFps=dbuf/seconds;s.measuredBitrate=Math.round(dbytes*8/seconds);s.sampleAt=now;s.sampleBuffers=s.buffers;s.sampleBytes=s.bytes;const c=s.cache.getStats();safeDb(()=>sql.stats.run(s.cameraId,s.sessionId,iso(),iso(),s.measuredFps,s.measuredBitrate,s.measuredBitrate,s.buffers,s.missing,s.bytes,s.keyframes,s.bytes,s.buffers,s.codecConfigBuffers,s.sequenceGaps,s.missing,c.seconds,c.bytes));snapshot[s.streamId]=liveView(s);}try{fs.writeFileSync(path.join(DATA_DIR,'live-status.json'),JSON.stringify({updated_at:iso(),timezone,cameras:snapshot},null,2));}catch(e){console.error(JSON.stringify({timestamp:iso(),event:'status_write_error',error:e.message}));}},config.statsSeconds*1000);statsTimer.unref();
 const heartbeat=setInterval(()=>{for(const ws of wss.clients){const s=[...liveStreams.values()].find(x=>x.socket===ws);if(ws.isAlive===false||(s&&Date.now()-s.lastMessageAt>config.staleSeconds*1000)){ws.terminate();continue;}ws.isAlive=false;ws.ping();}},Math.min(5000,config.staleSeconds*500));heartbeat.unref();
-let shuttingDown=false;function shutdown(signal){if(shuttingDown)return;shuttingDown=true;console.log(JSON.stringify({timestamp:iso(),event:'shutdown',signal}));clearInterval(statsTimer);clearInterval(heartbeat);wss.close();for(const s of liveStreams.values())s.socket.close(1001,'server_shutdown');server.close(()=>{try{db.close();}finally{process.exit(0);}});setTimeout(()=>process.exit(1),5000).unref();}process.on('SIGINT',()=>shutdown('SIGINT'));process.on('SIGTERM',()=>shutdown('SIGTERM'));
+let shuttingDown=false;function shutdown(signal){if(shuttingDown)return;shuttingDown=true;console.log(JSON.stringify({timestamp:iso(),event:'shutdown',signal}));clearInterval(statsTimer);clearInterval(heartbeat);wss.close();for(const s of liveStreams.values())s.socket.close(1001,'server_shutdown');server.close(async()=>{await psselService.close();try{db.close();}finally{process.exit(0);}});setTimeout(()=>process.exit(1),5000).unref();}process.on('SIGINT',()=>shutdown('SIGINT'));process.on('SIGTERM',()=>shutdown('SIGTERM'));
 server.listen(PORT,'0.0.0.0',()=>console.log(JSON.stringify({timestamp:iso(),event:'server_start',port:PORT,database:DB_PATH,videoDir:VIDEO_DIR})));
 
-module.exports={server,wss,liveStreams,testManager,ingestEvents,replayService};
+module.exports={server,wss,liveStreams,testManager,ingestEvents,replayService,psselService};

@@ -1,0 +1,8 @@
+{
+  "name": "freeplay-pssel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TCP/UDP PSSEL prototype and Daedo Gen3 FOP adapter",
+  "engines": {"node": ">=22.13.0"},
+  "scripts": {"start": "node server.js", "test": "node --test test/*.test.js"}
+}
