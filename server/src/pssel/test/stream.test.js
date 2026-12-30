@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),http=require('node:http'),{once}=require('node:events');
-const {PsselService}=require('../../pssel-service');
-const {readTicket,TICKET_CONTEXT}=require('../../pssel-stream');
+const {PsselService}=require('../service');
+const {readTicket,TICKET_CONTEXT}=require('../stream');
 const {envelope}=require('../model');
 const secret='test-sse-secret',origin='http://localhost:3137';
 const bindings=[{sourceId:'pss-1',address:'127.0.0.1',ring:1,mappingVersion:'1'},{sourceId:'pss-2',address:'127.0.0.2',ring:2,mappingVersion:'1'}];
@@ -78,7 +78,7 @@ test('camera notifications share the ring stream, and stream capacity is bounded
 });
 
 test('slow stream consumers are disconnected at the bounded write buffer',()=>{
-  const {EventEmitter}=require('node:events'),{ReviewEventHub}=require('../../pssel-stream');
+  const {EventEmitter}=require('node:events'),{ReviewEventHub}=require('../stream');
   class SlowResponse extends EventEmitter {
     constructor(){super();this.writableLength=0;this.destroyed=false;this.writableEnded=false;}
     writeHead(){}flushHeaders(){}write(frame){this.writableLength+=Buffer.byteLength(frame);return false;}

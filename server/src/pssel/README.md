@@ -2,6 +2,13 @@
 
 A general TCP/UDP listener with source-isolated adapters, a durable raw-record outbox, and authenticated delivery to FreePlay's ingestion server. The first adapter is `adapter/daedo-gen3-fop.js`, extending `adapter/base.js`. It recognizes the WT semicolon message family; that family is not a unique Daedo hardware fingerprint. Adapter identification uses the first recognized complete record, and remains fixed for the source/capture. Equal adapter identification scores are rejected unless an adapter is explicitly configured.
 
+## Module responsibilities
+
+- `server.js` is the separately launched TCP/UDP receiver on port 6000. It identifies adapters, normalizes source records and forwards them through the durable outbox.
+- `service.js` runs inside ingestion, loaded by `src/freeplay.js`. It handles PSSEL HTTP intake, validation/authentication, history/status and coordination with the stream and database worker.
+- `stream.js` distributes live events over SSE, validates browser tickets, retains reconnect cursors and bounds client buffers.
+- `worker.js` is a worker thread started by `service.js`, with its own SQLite connection for persistence, deduplication and history queries. It is not a separately launched server.
+
 ## Requirements and startup
 
 PSSEL and its ingestion persistence worker require **Node.js 22.13 or newer** (`node:sqlite`). The standalone PSSEL listener has no npm dependencies. The ingestion server retains its existing `src` dependencies. Install the complete server tree, including `src/pssel/` and `deploy/db/pssel.sql`.
@@ -132,4 +139,4 @@ The browser reconnects with renewed tickets and its last live cursor. Missed ret
 
 Optional `fpConf.pssel.stream` limits are `retention` (default 4096 messages), `maxClients` (100), `maxBufferedBytes` (1048576 per client), and `heartbeatMs` (15000). Overloaded clients disconnect rather than allowing unbounded queues. The ring stream excludes unregistered/global diagnostics; the network-wide diagnostics subscription remains proposed.
 
-The distribution module `src/pssel-stream.js` exposes normalized publication/replay independently of browser scoring logic. A future WebSocket transport can reuse event IDs, ring subscriptions and recovery semantics. The existing camera WebSocket protocol is unchanged.
+The distribution module `src/pssel/stream.js` exposes normalized publication/replay independently of browser scoring logic. A future WebSocket transport can reuse event IDs, ring subscriptions and recovery semantics. The existing camera WebSocket protocol is unchanged.

@@ -22,7 +22,7 @@ const {parseFpv1Binary,validateHello,sequenceDelta,BUFFER_FLAG_KEY_FRAME,BUFFER_
 const {GopBuilder,GopReplayCache}=require('./gop');
 const {extractConfig,CodecConfigTracker,FragmentedMp4Recorder}=require('./recorder');
 const {ReplayService}=require('./replay-service');
-const {PsselService,PREFIX:PSSEL_PREFIX}=require('./pssel-service');
+const {PsselService,PREFIX:PSSEL_PREFIX}=require('./pssel/service');
 const {createTestManager}=require('./test/test-manager');
 
 const ROOT=path.resolve(__dirname,fpConf.root||'..');

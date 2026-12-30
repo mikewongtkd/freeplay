@@ -2,19 +2,19 @@
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {Worker} = require('node:worker_threads');
-const {canonical,validateEvent,validateBindings,epochUs} = require('./pssel/model');
-const {ReviewEventHub,readTicket}=require('./pssel-stream');
+const {canonical,validateEvent,validateBindings,epochUs} = require('./model');
+const {ReviewEventHub,readTicket}=require('./stream');
 const PREFIX='/api/ivr/v1/pssel';
 function json(res,status,value) {res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));}
 class PsselService {
-  constructor({dbPath,config={},schemaPath=path.join(__dirname,'../deploy/db/pssel.sql')}) {
+  constructor({dbPath,config={},schemaPath=path.join(__dirname,'../../deploy/db/pssel.sql')}) {
     this.config={enabled:false,token:'',bindings:[],maxPending:256,maxRequestBytes:1048576,...config};
     this.config.maxPending=config.intakeMaxPending??256;
     validateBindings(this.config.bindings); this.pending=new Map();this.nextId=0;this.metrics={accepted:0,duplicates:0,rejected:0,lastError:null}; this.closed=false;
     if(!this.config.enabled) {this.ready=Promise.resolve();return;}
     if(!this.config.token) throw new Error('PSSEL intake requires a nonempty service token');
     this.hub=new ReviewEventHub(this.config.stream);
-    this.worker=new Worker(path.join(__dirname,'pssel-worker.js'),{workerData:{dbPath,schemaPath}});
+    this.worker=new Worker(path.join(__dirname,'worker.js'),{workerData:{dbPath,schemaPath}});
     this.ready=new Promise((resolve,reject)=>{this.resolveReady=resolve;this.rejectReady=reject;});
     // HTTP requests report startup failures; avoid an unhandled rejection if no request arrives.
     this.ready.catch(()=>{});

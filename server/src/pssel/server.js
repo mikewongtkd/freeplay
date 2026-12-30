@@ -145,7 +145,7 @@ async function main() {
   const config=fs.existsSync(configPath)?JSON.parse(fs.readFileSync(configPath,'utf8')).fpConf:defaults;
   const pssel={...defaults.pssel,...config.pssel};
   if(!pssel.enabled) throw new Error('Set fpConf.pssel.enabled=true in src/config.json to enable PSSEL');
-  if(!pssel.token) throw new Error('Set a shared nonempty fpConf.pssel.token before starting PSSEL');
+  if(!pssel.token) throw new Error('Set a shared nonempty fpConf.pssel.token before starting PSSEL. This token is used to authenticate the PSSEL server to the FreePlay ingestion server. The token can be generated with the command: openssl rand -hex 32');
   const options={...pssel,endpoint:pssel.ingestionUrl??`http://127.0.0.1:${config.port??9000}/api/ivr/v1/pssel/events`,outboxPath:path.resolve(__dirname,pssel.outboxPath??'var')};
   const server=new PsselServer(options);
   server.on('diagnostic',data=>console.warn(JSON.stringify({timestamp:new Date().toISOString(),...data})));
