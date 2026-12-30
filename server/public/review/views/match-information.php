@@ -9,4 +9,12 @@
     <div class="panel-kicker" id="requestDivInfo">Loading Match Data...</div>
 
   </div>
+  <section id="scoreOverlay" class="score-overlay" aria-label="Score overlay" hidden>
+    <div class="score-overlay-heading"><strong>Score overlay</strong><span data-score="context">Waiting for PSS events</span></div>
+    <div class="score-overlay-values">
+      <div class="score-chung"><span>Chung</span><strong data-score="chung">—</strong><small>Gam-jeom <span data-score="chungPenalties">—</span></small></div>
+      <div class="score-clock"><span>Match time</span><strong data-score="clock">—</strong></div>
+      <div class="score-hong"><span>Hong</span><strong data-score="hong">—</strong><small>Gam-jeom <span data-score="hongPenalties">—</span></small></div>
+    </div>
+  </section>
 </aside>

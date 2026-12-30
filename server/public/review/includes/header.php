@@ -37,7 +37,7 @@ $reportNewTab = in_array($headerMode, ['matches','report'], true) && is_string($
     </div>
   <?php else: ?>
     <div class="match-context d-none d-lg-flex align-items-center gap-2" aria-label="Match context">
-      <strong id="headerRing">Ring <?= (int) $ring ?></strong><span>·</span><span id="headerDivision">Loading match…</span><span>·</span><span id="headerStage"></span>
+      <strong id="headerRing">Ring <?= (int) $ring ?></strong><span>·</span><span id="headerMatchNumber" class="d-none"></span><span id="headerDivision">Loading match…</span><span>·</span><span id="headerStage"></span>
     </div>
   <?php endif; ?>
   <div class="d-flex align-items-center gap-2">
@@ -65,6 +65,10 @@ $reportNewTab = in_array($headerMode, ['matches','report'], true) && is_string($
         <li><a class="dropdown-item" href="/review/matches.php?ring=<?= (int) $ring ?>&amp;newTab=1" target="_blank" rel="noopener">Match</a></li>
         <li><a class="dropdown-item" href="/review/report.php?ring=<?= (int) $ring ?>&amp;newTab=1" target="_blank" rel="noopener">IVR</a></li>
       </ul>
+    </div>
+    <div class="form-check form-switch mb-0 pss-mode-switch">
+      <input class="form-check-input" type="checkbox" role="switch" id="pssEventsToggle" aria-labelledby="pssEventsLabel">
+      <label class="form-check-label small" id="pssEventsLabel" for="pssEventsToggle">PSS Events off</label>
     </div>
     <div class="dropdown">
       <button class="btn btn-sm btn-header dropdown-toggle" data-bs-toggle="dropdown" type="button">Help</button>

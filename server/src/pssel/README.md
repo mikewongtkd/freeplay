@@ -80,7 +80,7 @@ The outbox writes each record to an atomic JSON file, synchronizes the file and 
 
 FreePlay routes PSSEL ahead of its replay dispatcher, authenticates the adapter, validates the event/binding, and sends writes to a separate SQLite worker. It creates `pssel_events` idempotently in **the existing `fpConf.db`** without changing IVR/video tables. Duplicate event IDs with identical canonical content return 200; new committed events return 201; conflicting content/receipt identity returns 409. The outbox only releases records after a matching durable acknowledgement. Event times remain decimal epoch-microsecond strings; precision of that representation does not establish microsecond action timing.
 
-API routes on the ingestion port (all currently require `Authorization: Bearer <token>`):
+Intake/history/status API routes on the ingestion port require `Authorization: Bearer <token>`. The browser SSE route uses the separate short-lived ticket described below:
 
 - `POST /api/ivr/v1/pssel/events`: normalized intake.
 - `GET /api/ivr/v1/pssel/events?ring=1&limit=100`: persisted history; filters `match`, `round`, `sourceMatchId`, `matchEpisodeId`; pagination `cursor`/`nextCursor`.
@@ -99,4 +99,37 @@ npm test
 
 The local load test reports **durable intake acknowledgement** latency. It does not establish the proposed under-100-ms browser latency under tournament video load. The separate writer avoids PSSEL SQLite lock waits on the video ingestion loop, but existing video work can still delay HTTP processing.
 
-This is a backend prototype. PHP registration, runtime binding refresh, SSE/live publication, IVR display/projection, automatic action correlations, inferred SUP/PTG/PUN classifications, and complete golden-point/result-revision behavior remain follow-ups. WT injury/IVR parsing is schema-tested, not verified against actual Daedo emissions. No automatic match/round transitions, AUR placement, review creation, or decisions are introduced. See [architecture](../../docs/pssel-architecture.md), [protocol](../../docs/pssel-protocol.md), and [messages](../../docs/pssel-messages.md) for the broader design.
+This is a backend prototype. PHP registration, runtime binding refresh, automatic action correlations, inferred SUP/PTG/PUN classifications, and complete golden-point/result-revision behavior remain follow-ups. WT injury/IVR parsing is schema-tested, not verified against actual Daedo emissions. With PSS Events off, the IVR workflow stays manual. In the opt-in review mode described below, trusted new round events drive the existing round/timeline controls. AUR placement, review creation, and decisions remain operator-controlled. See [architecture](../../docs/pssel-architecture.md), [protocol](../../docs/pssel-protocol.md), and [messages](../../docs/pssel-messages.md) for the broader design.
+
+## IVR review mode and score overlay
+
+The review navbar defaults to **PSS Events off**. Its switch between Reports and Help enables a read-only PSS match-information mode. The UI warns if the ring has no current PSS source binding; the prototype still uses `fpConf.pssel.bindings` as registration. An enabled server and readable shared `fpConf.db` are required. No service token is sent to browser JavaScript.
+
+The Match button refreshes a read-only dialog from persisted PSS metadata. Match number, phase and division (age plus the supplied gender/weight category) also appear next to the ring in the navbar. IVR-owned officials and quotas are retained when round controls save a match. If the reviewer joins after a verified round start, that observed boundary can seed the IVR record; a result-only snapshot does not invent a start.
+
+New live `round.started` / `round.ended` events use Start / Stop Round actions, and `round.paused` / `round.resumed` use Pause Timeline / Go Live. The controls remain manually usable. Historical hydration, duplicate deliveries and recovered events older than mode activation do not replay button presses. A running formal review protects its current match/timeline from background transitions; the latest PSS lifecycle is reconciled after it finishes.
+
+**Score Overlay (O)** toggles scores, gam-jeom counts and match time in MCV and SCV. It appears at the bottom of Match Information in MCV and the side panel in SCV. SCV fullscreen moves it outside the video zoom/pan transform onto the video container; O or the fullscreen Score Overlay button cycles bottom, top, off. Normal-view visibility and fullscreen placement are separate settings.
+
+`public/review/api/pssel.php` now supplies a read-only, ring-filtered, paginated projection from the event database, replacing its mock output. Automatic UI polling is disabled. Enabling PSS Events loads an initial snapshot, and the Match button explicitly refreshes it. While PSS Events is enabled, Node SSE pushes new events into the existing timeline-control and overlay projection. The connection closes when the mode is disabled. Overlay values use event receipt time and the playback cursor; the clock interpolates only while its recorded running state permits it, and seeking/reverse/paused playback reconstructs historical state. Missing values stay unknown, and data from mismatched rings is withheld. SSE removes the polling delay; the proposed sub-100-ms browser latency target still requires tournament-load qualification. The ingestion restart applies the additional event-receipt/episode indexes used by this feed.
+
+## SSE setup, recovery, and future transports
+
+Restart ingestion and reload the review page after deploying the SSE files. The existing `fpConf.pssel.enabled` and nonempty shared token enable the stream; no additional package is required. Enable **PSS Events on** to connect. The UI first obtains a five-minute ring/origin-scoped ticket from `/review/api/pssel-stream.php`, then connects directly to Node at `/api/ivr/v1/pssel/stream`. It subscribes before fetching its snapshot to avoid a gap. The adapter token stays server-side and cannot be substituted by a browser ticket for intake writes.
+
+The default HTTP stream address is the same ingestion host/base as replay (normally port 9000). For a same-origin proxy, set `psselStreamUrl` in `public/review/config/prototype.php`, for example `/review-events`. An Apache configuration can forward that path:
+
+```apache
+ProxyPass        "/review-events" "http://127.0.0.1:9000/api/ivr/v1/pssel/stream" timeout=600
+ProxyPassReverse "/review-events" "http://127.0.0.1:9000/api/ivr/v1/pssel/stream"
+```
+
+Enable the required Apache proxy modules, disable response buffering/compression for the stream route, and preserve query strings. With separate Docker containers, replace loopback with the ingestion service address. HTTPS review pages require a compatible HTTPS stream/proxy. If TLS terminates before PHP, set `fpConf.pssel.publicReviewOrigin` to the exact public origin, e.g. `https://freeplay.example:3137` (no trailing slash), unless the web server already gives PHP the correct HTTPS/Host information. Redact ticket query strings from access logs. PHP currently applies the same controlled-LAN access policy as the review page, not a new per-user authorization system.
+
+A new event is published after source/binding and stored-identity validation, before its SQLite write commits; persistence runs on the worker. The HTTP acknowledgement remains durable. `pssel-persisted` confirms commit separately and includes the normalized observation for recovery. Camera recording start/stop messages and heartbeats update availability/status and the approximate server clock on the same active stream. Recording-stop notifications preserve access to retained historical footage.
+
+The browser reconnects with renewed tickets and its last live cursor. Missed retained messages are marked as recovery; the UI performs one history catch-up after reconnect without replaying old control actions. A Node restart or expired replay retention explicitly requests a full resynchronization. Snapshot, live and recovered copies merge by event ID; original receipt times remain the playback position. Initial snapshots, explicit Match refreshes and connection recovery use HTTP; there is no recurring UI database polling. Ticket expiry/connection failures use bounded reconnect backoff.
+
+Optional `fpConf.pssel.stream` limits are `retention` (default 4096 messages), `maxClients` (100), `maxBufferedBytes` (1048576 per client), and `heartbeatMs` (15000). Overloaded clients disconnect rather than allowing unbounded queues. The ring stream excludes unregistered/global diagnostics; the network-wide diagnostics subscription remains proposed.
+
+The distribution module `src/pssel-stream.js` exposes normalized publication/replay independently of browser scoring logic. A future WebSocket transport can reuse event IDs, ring subscriptions and recovery semantics. The existing camera WebSocket protocol is unchanged.

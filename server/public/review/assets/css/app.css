@@ -779,3 +779,21 @@
 /* Request markers can be repositioned with mouse, pen, or touch. */
 .request-mark { cursor: ew-resize; touch-action: none; }
 .request-mark.dragging { z-index: 10; }
+
+/* PSSEL is opt-in; one overlay moves with the active view and stays outside video transforms. */
+.pss-mode-switch { white-space: nowrap; color: #fff; }
+.score-overlay { margin-top: auto; padding: 0.6rem; background: #f5f8fc; color: #172638; border-top: 1px solid var(--ivr-border); border-radius: 0.4rem; }
+.score-overlay[hidden] { display: none !important; }
+.score-overlay-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.3rem; font-size: 0.75rem; }
+.score-overlay-values { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1fr); gap: 0.3rem; text-align: center; font-variant-numeric: tabular-nums; }
+.score-overlay-values > div { display: flex; flex-direction: column; min-width: 0; }
+.score-overlay-values strong { font-size: 1.7rem; line-height: 1.3; }
+.score-overlay-values span, .score-overlay-values small { font-size: 0.75rem; }
+.score-chung { color: #0755bd; }
+.score-hong { color: #bd182b; }
+.scv-side-panel { display: flex; flex-direction: column; }
+.score-overlay-cycle { display: none; }
+.scv-video:fullscreen .score-overlay-cycle { display: block; position: absolute; right: 0.5rem; top: 0.5rem; z-index: 110; background: #172638; color: white; }
+.score-overlay-fullscreen { position: absolute; bottom: 0.7rem; left: 50%; transform: translateX(-50%); width: min(36rem,90%); z-index: 100; opacity: 0.94; box-shadow: 0 2px 16px #0008; }
+.score-overlay-fullscreen.score-overlay-top { bottom: auto; top: 3rem; }
+#reviewPanel { display: flex; flex-direction: column; }

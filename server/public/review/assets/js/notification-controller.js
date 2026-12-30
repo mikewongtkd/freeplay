@@ -8,6 +8,7 @@ function cameraFor(notification) {
 
 export const notificationController = {
   receive(notification) {
+    if (notification?.ring != null && Number(notification.ring) !== Number(state.ring)) return false;
     if (!notification || !serverClock.anchorNotification(notification))
       return false;
     if (
@@ -16,12 +17,15 @@ export const notificationController = {
     ) {
       const camera = cameraFor(notification);
       if (!camera) return false;
-      camera.available = notification.type === "camera-start-recording";
-      camera.status = camera.available ? "streaming" : "recording stopped";
+      camera.recording = notification.type === "camera-start-recording";
+      if (camera.recording) camera.available = true;
+      // Recorded footage remains reviewable after a stream disconnects.
+      camera.status = camera.recording ? "streaming" : "recording stopped";
       notify("server-camera-event");
       return true;
     }
     if (notification.type === "pssel-event") {
+      if (!state.psselEnabled) return false;
       const event = { ...notification.event };
       if (event.time == null && notification.eventTimeEpochUs != null)
         event.time = Number(notification.eventTimeEpochUs) / 1e6;

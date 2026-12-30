@@ -2,6 +2,7 @@
   <div class="scv-layout">
     <div class="scv-video-column">
       <article class="video-tile scv-video">
+        <button type="button" class="btn btn-sm score-overlay-cycle" data-action="score-overlay" disabled>Score Overlay <kbd>O</kbd></button>
         <div id="scvScene" class="simulated-video camera-scene camera-scene-1" title="Drag: pan · Wheel: zoom · Shift+wheel: pan horizontally · Alt+wheel: pan vertically">
           <video id="scvMedia" class="camera-media scv-media" muted playsinline preload="none" aria-label="Selected camera replay"></video>
           <div class="camera-label"><strong id="scvCameraLabel">CAM 1</strong><span id="scvCameraName">Wide (Center)</span></div>

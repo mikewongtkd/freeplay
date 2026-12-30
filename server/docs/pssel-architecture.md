@@ -1,12 +1,12 @@
 # Proposed PSSEL architecture
 
-**Status:** Prototype design, version 1; not implemented by this document.
+**Status:** Prototype design, version 1; implemented components and planned extensions are identified below.
 **Date:** 2026-12-28.
 
-**Implemented prototype:** [Setup and scope](../src/pssel/README.md). TCP/UDP reception, `fordaedo-gen3-fop` normalization, durable outbox, authenticated intake, asynchronous SQLite persistence, history and intake status now exist. Bindings currently come from configuration; PHP registration, SSE/live UI, automatic correlations, and derived decision classifications remain proposed. The detailed design below includes these future capabilities; it is not a claim that they all ship in the prototype.
+**Implemented prototype:** [Setup and scope](../src/pssel/README.md). TCP/UDP reception, `fordaedo-gen3-fop` normalization, durable outbox, authenticated intake, asynchronous SQLite persistence, history and intake status now exist. Bindings currently come from configuration. The opt-in IVR mode now includes read-only match details, round/timeline control integration, and a playback-synchronized score overlay via an initial read-only database snapshot and explicit Match-button refresh. Automatic UI polling remains disabled; the Node SSE stream now supplies live events, camera recording notifications, server-time anchors, durable confirmations and cursor recovery. PHP registration, automatic action correlations, and derived decision classifications remain proposed. The detailed design below includes these future capabilities; it is not a claim that they all ship in the prototype.
 **Related contracts:** [Source and service protocol](pssel-protocol.md) · [Normalized messages](pssel-messages.md).
 
-This document owns the deployment topology, component responsibilities, persistence design, registration workflow, browser integration, and performance requirements. The protocol document owns wire framing, source schemas, service routes and delivery contracts; the message document owns normalized event semantics. All new PSSEL services, routes, tables, and configuration below are proposed.
+This document owns the deployment topology, component responsibilities, persistence design, registration workflow, browser integration, and performance requirements. The protocol document owns wire framing, source schemas, service routes and delivery contracts; the message document owns normalized event semantics. The implementation note above identifies the shipped subset; remaining architecture goals below are proposed.
 
 ## 1. Purpose and implementation boundary
 
@@ -22,7 +22,7 @@ The proposed design has three cooperating server components on the same physical
 
 The Windows PSS computer is distinct from the Chromebook running IVR. Existing reviewer discovery in `network-laptops.json` must not assign PSS sources to rings.
 
-Current code has camera WebSockets and HTTP APIs on the Node listener, and the new backend intake in `src/pssel-service.js`, routed ahead of replay by `src/freeplay.js`. The PSSEL adapter server is `src/pssel/server.js`; persistence runs in `src/pssel-worker.js` with the additive `deploy/db/pssel.sql` schema. The current PHP `public/review/api/pssel.php` and browser display remain unchanged. The registration, aggregate status and SSE/browser workflow below remains the next architecture stage; the current prototype uses versioned configuration bindings and durable intake acknowledgements.
+Current code has camera WebSockets and HTTP APIs on the Node listener, and the new backend intake in `src/pssel-service.js`, routed ahead of replay by `src/freeplay.js`. The PSSEL adapter server is `src/pssel/server.js`; persistence runs in `src/pssel-worker.js` with the additive `deploy/db/pssel.sql` schema. The PHP `public/review/api/pssel.php` now reads persisted events and match metadata without exposing service credentials; the browser offers an opt-in mode and playback-synchronized overlay. Registration and aggregate adapter status below remain the next architecture stage; the current prototype uses versioned configuration bindings and durable intake acknowledgements.
 
 
 ## 2. Registration and ring ownership
@@ -92,9 +92,11 @@ The adapter assigns stable event IDs once and retains delivery state in its own 
 
 ### 3.2 FreePlay-to-browser delivery
 
+The Node SSE route is implemented with a bounded in-memory replay buffer and per-client write limits. PHP issues a five-minute HMAC-signed ticket scoped to ring and page origin using the existing adapter token as the signing secret; the secret never leaves the server. Camera notifications use the same active review stream. The browser connects before reading its database snapshot, buffers overlapping events, and merges by event ID. Reconnection restores current state without replaying recovered round-control actions. The event hub exposes a transport-independent publication interface for a future WebSocket transport.
+
 Routes, authentication, history/SSE envelopes, and cursor rules are specified in [the protocol](pssel-protocol.md#4-freeplay-service-contracts).
 
-PHP serves the pages and registration UI. Live updates use persistent **SSE from Node**, not repeated PHP polling or a PHP request held open for every reviewer. The web server may reverse-proxy the Node PSSEL routes under a same-origin path, for example `/pssel/api/ivr/v1/pssel/stream?ring=1`, without executing PHP for that stream. This proxy route is proposed deployment work, not an existing endpoint.
+PHP serves the pages and issues browser stream tickets; registration UI remains proposed. Live updates use persistent **SSE from Node**, not repeated PHP polling or a PHP request held open for every reviewer. The web server may reverse-proxy the Node PSSEL routes under a same-origin path, for example `/pssel/api/ivr/v1/pssel/stream?ring=1`, without executing PHP for that stream. This proxy route is proposed deployment work, not an existing endpoint.
 
 Direct cross-origin EventSource connections require an explicitly allowed review origin, including its port. HTTPS pages require a compatible secure endpoint or same-origin proxy. The adapter's bearer token is never embedded in browser JavaScript or query strings. Browser read access and privileged network diagnostics use the deployment's access policy; write intake is restricted to the trusted adapter.
 
@@ -183,7 +185,7 @@ Publish point/hit events without waiting for correlated snapshots. Later correla
 
 ## 7. Operational and implementation requirements
 
-- Add explicit PSSEL configuration under `fpConf.pssel`: enabled flag, explicit input profile, TCP port (default 6000), ingestion URL, adapter token, outbox path, competition-rule settings/provenance, and queue/record-size limits. These keys are proposed; existing config files do not yet implement them.
+- Add explicit PSSEL configuration under `fpConf.pssel`: enabled flag, explicit input profile, TCP port (default 6000), ingestion URL, adapter token, outbox path, competition-rule settings/provenance, and queue/record-size limits. Core listener, binding, delivery and stream keys are implemented; competition-rule inference settings remain proposed.
 - Run the adapter as an independent supervised process/service or container. Mount only the shared database needed for registry reads and its own writable outbox. Share the correct host-facing ports and preserve client IP visibility.
 - Report listening state, active TCP sources, source-to-ring assignments, latest match/round, unresolved mismatches, delivery backlog, and persistence health on Network Management.
 - Keep a source's raw stream order and independent state even while forwarding concurrently across rings. Per-source ordering and bounded concurrent delivery must prevent a stalled durable acknowledgement from blocking all newer live events.

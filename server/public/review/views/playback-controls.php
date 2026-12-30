@@ -15,6 +15,7 @@
     <button id="pauseTimelineButton" class="btn btn-control" data-action="pause-timeline" aria-pressed="false"><i class="fa-solid fa-pause"></i> Pause Timeline<br><kbd>P</kbd></button>
     <button class="btn btn-live btn-control" data-action="go-live"><i class="fa-solid fa-tower-broadcast"></i> Go Live<br><kbd>L</kbd></button>
   </div>
+  <button id="scoreOverlayButton" type="button" class="btn btn-control" data-action="score-overlay" aria-pressed="false" disabled>Score Overlay<br><kbd>O</kbd></button>
   <div id="scvTools" class="toolbar-group scv-tools d-none btn-group" role="group" aria-label="Single camera fit and zoom">
     <button class="btn btn-control" data-action="fit"><i class="fa-solid fa-expand"></i> Fit</button>
     <button class="btn btn-control" data-action="zoom" data-delta="0.25"><i class="fa-solid fa-magnifying-glass-plus"></i></button>

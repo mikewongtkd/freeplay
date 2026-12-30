@@ -24,6 +24,7 @@ export const state = {
   reviewStatus: "monitoring",
   reviewResult: null,
   psselEvents: [],
+  psselEnabled: false,
   timelineRange: { start: 0, end: 0 },
   timelineFixedEnd: false,
   timelineWindow: null,

@@ -325,9 +325,12 @@ function confirmRequestDeletion(review) {
 }
 
 function renderHeaderStructure() {
+  const waiting=state.psselEnabled && !state.pssMatchIdentity;
   setText("#headerRing", `Ring ${state.ring}`);
-  setText("#headerDivision", state.match?.division || (state.match?.number ? `Match ${state.match.number}` : "Match information"));
-  setText("#headerStage", state.match?.stage || "");
+  setText("#headerDivision", waiting ? "Waiting for PSS match information" : state.match?.division || (state.match?.number ? `Match ${state.match.number}` : "Match information"));
+  setText("#headerStage", waiting ? "" : state.match?.stage || "");
+  setText("#headerMatchNumber", psselController.enabled && !waiting ? `Match ${state.match?.number || "—"} ·` : "");
+  $("#headerMatchNumber").toggleClass("d-none", !psselController.enabled);
 }
 
 function updateHeaderClock() {
@@ -479,9 +482,10 @@ function renderReview() {
     has = !!review,
     active = review?.status === "active",
     final = ["completed", "resolved_without_review"].includes(review?.status);
-  $("#requestMatchNumber").val(state.match?.number || "");
-  $("#requestMatchRound").val(state.match?.round || 1);
-  $("#requestDivInfo").text([state.match?.division, state.match?.stage].filter(Boolean).join(" · "));
+  const waiting=state.psselEnabled && !state.pssMatchIdentity;
+  $("#requestMatchNumber").val(waiting ? "" : state.match?.number || "");
+  $("#requestMatchRound").val(waiting ? "" : state.match?.round || 1);
+  $("#requestDivInfo").text(waiting ? "Waiting for PSS match information" : [state.match?.division, state.match?.stage].filter(Boolean).join(" · "));
   $("#deleteButton")
     .toggleClass("d-none", !has || review?.status === "completed")
     .prop("disabled", !has || review?.status === "completed");
@@ -561,8 +565,8 @@ function renderViews() {
 }
 
 function renderRoundControls() {
-  $("#startRoundButton").toggleClass("d-none", !["ready", "stopped"].includes(state.roundPhase)).prop("disabled", roundActionPending);
-  $("#stopRoundButton").toggleClass("d-none", state.roundPhase !== "running").prop("disabled", roundActionPending);
+  $("#startRoundButton").toggleClass("d-none", !["ready", "stopped"].includes(state.roundPhase)).prop("disabled", roundActionPending || (state.psselEnabled && !state.pssMatchIdentity));
+  $("#stopRoundButton").toggleClass("d-none", state.roundPhase !== "running").prop("disabled", roundActionPending || (state.psselEnabled && !state.pssMatchIdentity));
 }
 
 function updatePlaybackValues() {
@@ -610,6 +614,7 @@ function renderStatus() {
 }
 
 function updateTimeSensitiveValues() {
+  psselController.renderOverlay();
   updateHeaderClock();
   updateLiveStatus();
   updateCameraValues();
@@ -630,6 +635,9 @@ function renderInitial() {
 }
 
 function renderForChange(_currentState, reason) {
+  void psselController.reconcileDeferred();
+  if (reason === "pss-updated") { psselController.renderMode(); updateTimeSensitiveValues(); return; }
+  psselController.renderOverlay();
   if (reason.startsWith("server-"))
     playbackController.syncServerTime(serverClock.now());
   if (["seek", "frame-step", "play-pause", "rate", "go-live"].includes(reason))
@@ -971,6 +979,9 @@ async function dispatch(action, element) {
     case "jump-aur":
       reviewController.jumpAur();
       break;
+    case "score-overlay":
+      psselController.toggleOverlay();
+      break;
     case "pause-timeline":
       playbackController.pauseTimeline();
       break;
@@ -982,7 +993,7 @@ async function dispatch(action, element) {
       if (roundActionPending || state.roundPhase === "running") break;
       roundActionPending = true; renderRoundControls();
       try {
-        const start = serverClock.now();
+        const start = Number(element?.dataset?.psselTime) || serverClock.now();
         const match = state.match;
         const response = await mockServer.saveMatch({
           action: "start",
@@ -1019,7 +1030,7 @@ async function dispatch(action, element) {
       if (roundActionPending || state.roundPhase !== "running") break;
       roundActionPending = true; renderRoundControls();
       try {
-        const end = serverClock.now();
+        const end = Number(element?.dataset?.psselTime) || serverClock.now();
         const response = await mockServer.saveMatch({action:"stop",ring:state.ring,matchNumber:state.match.number,round:state.match.round,end});
         roundController.stop(response.data.match.recordingEnd ?? end);
         state.match = response.data.match;
@@ -1107,6 +1118,8 @@ async function bootstrapApp() {
         ? "Camera synchronization exceeds one frame."
         : null;
     subscribe(renderForChange);
+    psselController.install({toast, onNotification:notification=>notificationController.receive(notification), onMode:()=>{renderHeaderStructure();renderReview();renderRoundControls();}, now:()=>serverClock.now(), onMatch:applyPssMatch, onEvent:applyPssEvent,
+      onDisabled:()=>{ state.pssMatchIdentity=null; state.pssDeferredLifecycle=false; timelineController.renderPsselEvents(); renderHeaderStructure(); psselController.renderMode(); }});
     notificationController.install();
     renderInitial();
     if (window.FREEPLAY_IVR?.request) {
@@ -1233,7 +1246,8 @@ async function bootstrapApp() {
         bootstrap.Modal.getOrCreateInstance(document.getElementById("matchModal")).show();
         return;
       }
-      fillMatchForm();
+      if (psselController.enabled) await psselController.refreshMatch();
+      fillMatchForm(); psselController.renderMode();
     });
     $("#requestMatchNumber, #matchNumber").on("input", function () {
       if (this.value.trim() !== state.match?.number) {
@@ -1314,10 +1328,59 @@ async function saveAnnotation(event) {
   }
 }
 
+async function applyPssMatch(match, {initial=false}={}) {
+  if (!psselController.enabled) return;
+  const identity=`${match.matchEpisodeId}:${match.round}`;
+  const changed=identity!==state.pssMatchIdentity;
+  if (changed && state.activeReviewId) {
+    if (state.pssDeferredIdentity!==identity) toast("New PSS match/round received. Finish the active review before switching.","warning");
+    state.pssDeferredIdentity=identity; return;
+  }
+  const deferred=state.pssDeferredIdentity===identity || (!state.activeReviewId && state.pssDeferredLifecycle);
+  state.pssDeferredIdentity=null;
+  if (!state.activeReviewId) state.pssDeferredLifecycle=false;
+  initial=initial||deferred;
+  // Joining a running round may happen after its start event was already stored.
+  // Seed that verified boundary once so a later Stop Round can persist successfully.
+  if ((changed || deferred) && initial && match.recordingStart!=null && !match.ivrStarted) {
+    const saved=await mockServer.saveMatch({action:"start",ring:state.ring,matchNumber:match.number,round:match.round,start:match.recordingStart,
+      stage:match.stage,division:match.division,referee:match.referee||"",reviewJury:match.reviewJury||"",
+      chungName:match.chung?.name||"",chungTeam:match.chung?.team||"",chungQuota:match.chung?.quota??1,
+      hongName:match.hong?.name||"",hongTeam:match.hong?.team||"",hongQuota:match.hong?.quota??1});
+    if (match.recordingEnd!=null) await mockServer.saveMatch({action:"stop",ring:state.ring,matchNumber:match.number,round:match.round,end:match.recordingEnd});
+    if (!psselController.enabled) return;
+    match={...match,id:saved.data.match.id,ivrStarted:true};
+  }
+  const same=state.match?.number===match.number && Number(state.match?.round)===Number(match.round);
+  state.match={...match,id:match.id ?? (same ? state.match.id : null)}; state.round=match.round;
+  if (changed || deferred) {
+    state.pssMatchIdentity=identity;
+    state.roundPhase=initial ? matchRoundPhase(match) : "ready";
+    if (initial && match.recordingStart!=null) {
+      roundController.started(match.recordingStart);
+      if (match.recordingEnd!=null) roundController.stop(match.recordingEnd);
+      else if (match.timelinePaused) playbackController.pauseTimeline();
+      else playbackController.goLive(serverClock.now());
+    }
+  }
+  renderHeaderStructure();renderReview();renderRoundControls();
+  if ($("#matchModal").hasClass("show")) fillMatchForm();
+  psselController.renderMode();
+}
+
+async function applyPssEvent(event) {
+  if (!psselController.enabled || event.matchNumber!==state.match?.number || Number(event.round)!==Number(state.match?.round)) return;
+  const action={"round.started":"start-match-round","round.ended":"stop-round","round.paused":"pause-timeline","round.resumed":"go-live"}[event.type];
+  if (!action) return;
+  if (state.activeReviewId) { state.pssDeferredLifecycle=true; return; }
+  await dispatch(action,{dataset:{psselTime:String(Number(event.receivedAtEpochUs)/1e6)}});
+}
+
 let matchSelectionPromise = Promise.resolve();
 let matchSelectionBusy = false;
 
 function selectMatchChoice(number, round, options = {}) {
+  if (state.psselEnabled) return Promise.resolve();
   if (roundActionPending) return Promise.reject(new Error("Wait for the round start or stop to finish before changing match information."));
   let choice;
   try { choice = matchChoice(number,round,state.ring,state.match?.number); }
@@ -1372,7 +1435,7 @@ function selectMatchChoice(number, round, options = {}) {
     finally {
       matchSelectionBusy = false;
       $("#reviewPanel, #matchForm").removeAttr("aria-busy");
-      $("#requestMatchNumber, #requestMatchRound, #matchNumber, #matchRound").prop("readOnly",false);
+      $("#requestMatchNumber, #requestMatchRound, #matchNumber, #matchRound").prop("readOnly",!!state.psselEnabled);
       $("[data-action='create-request'], #startRoundButton, #matchForm button[type='submit']").prop("disabled",false);
     }
   });
@@ -1381,7 +1444,7 @@ function selectMatchChoice(number, round, options = {}) {
 }
 
 function fillMatchForm() {
-  const match = state.match || {};
+  const match = state.psselEnabled && !state.pssMatchIdentity ? {} : state.match || {};
   $("#matchId").val(match.id || "");
   $("#matchRing").val(match.ring || state.ring);
   $("#matchStart").val(match.recordingStart ?? "");
@@ -1400,6 +1463,7 @@ function fillMatchForm() {
 }
 
 function resetMatchForm() {
+  if (psselController.enabled) return;
   const form = document.getElementById("matchForm");
   form.querySelectorAll("input:not([type='hidden'])").forEach((input) => {
     input.value = "";
@@ -1412,6 +1476,7 @@ function resetMatchForm() {
 
 async function saveMatch(event) {
   event.preventDefault();
+  if (psselController.enabled) return;
   const form = event.currentTarget;
   if (!form.reportValidity()) return;
   try {

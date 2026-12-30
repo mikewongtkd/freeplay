@@ -21,6 +21,7 @@ parentPort.on('message',({id,operation,data})=>{
       } else {
         const identity=db.prepare('SELECT event_id FROM pssel_events WHERE capture_id=? AND record_sequence=? AND event_index=?').get(data.event.captureId,data.event.recordSequence,data.event.eventIndex);
         if(identity)throw Object.assign(new Error('Receipt identity already belongs to another event ID'),{status:409,code:'event_id_conflict'});
+        parentPort.postMessage({id,prepared:true});
         const e=data.event, acceptedAtEpochUs=String(BigInt(Date.now())*1000n);
         const inserted=db.prepare(`INSERT INTO pssel_events(event_id,ring,source_id,mapping_version,capture_id,record_sequence,event_index,match_number,round_number,source_match_id,match_episode_id,received_at_epoch_us,accepted_at_epoch_us,event_type,payload_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
           .run(e.eventId,e.ring,e.sourceId,e.mappingVersion,e.captureId,e.recordSequence,e.eventIndex,e.matchNumber,e.round,e.sourceMatchId,e.matchEpisodeId,e.receivedAtEpochUs,acceptedAtEpochUs,e.type,data.payload);

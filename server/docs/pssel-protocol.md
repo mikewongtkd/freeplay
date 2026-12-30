@@ -1,9 +1,9 @@
 # PSSEL source and service protocol
 
-**Status:** Proposed FreePlay integration contract, version 1; not implemented by this document.
+**Status:** Prototype integration contract, version 1; implemented scope and planned extensions are identified below.
 **Date:** 2026-12-28.
 
-**Implemented prototype:** [Setup and scope](../src/pssel/README.md). TCP/UDP reception, `fordaedo-gen3-fop` normalization, durable outbox, authenticated intake, asynchronous SQLite persistence, history and intake status now exist. Bindings currently come from configuration; PHP registration, SSE/live UI, automatic correlations, and derived decision classifications remain proposed. The detailed design below includes these future capabilities; it is not a claim that they all ship in the prototype.
+**Implemented prototype:** [Setup and scope](../src/pssel/README.md). TCP/UDP reception, `fordaedo-gen3-fop` normalization, durable outbox, authenticated intake, asynchronous SQLite persistence, history and intake status now exist. Bindings currently come from configuration. The opt-in IVR mode now includes read-only match details, round/timeline control integration, and a playback-synchronized score overlay via an initial read-only database snapshot and explicit Match-button refresh. Automatic UI polling remains disabled; the Node SSE stream now supplies live events, camera recording notifications, server-time anchors, durable confirmations and cursor recovery. PHP registration, automatic action correlations, and derived decision classifications remain proposed. The detailed design below includes these future capabilities; it is not a claim that they all ship in the prototype.
 **Related documents:** [Architecture and deployment](pssel-architecture.md) · [Normalized messages](pssel-messages.md).
 
 ## 1. References and precedence
@@ -113,7 +113,7 @@ Passive reception is the initial design. Qualify request encoding, destination, 
 
 ## 4. FreePlay service contracts
 
-All following routes are proposed. Registration is served by PHP; normalized intake, history, SSE, and status by the ingestion server. Deployment/proxy and component ownership are in [architecture](pssel-architecture.md).
+Normalized intake, history, ring SSE, and intake status are implemented on the ingestion server. PHP browser stream-ticket authorization is implemented; source registration and the network-wide diagnostic stream remain proposed. Deployment/proxy and component ownership are in [architecture](pssel-architecture.md).
 
 ### 4.1 PHP registration
 
@@ -149,6 +149,18 @@ The PHP service derives `address`; a submitted address is not trusted. Re-regist
 | `GET /api/ivr/v1/pssel/status` | Connectivity, assignments, queue/persistence health, unresolved diagnostics, latency counters. |
 
 POST carries one complete [normalized envelope](pssel-messages.md#3-common-event-envelope) per request. Unknown major schema versions and invalid known fields are rejected; additive optional v1 fields may be retained. Unknown vendor fields become diagnostic events rather than guessed sporting actions. Browser read access follows deployment policy; the adapter token is never exposed to browsers.
+
+### Browser stream authorization and recovery (implemented)
+
+`GET /review/api/pssel-stream.php?ring=1` follows the existing PHP review-page access policy and returns `{ok:true,data:{ticket,expiresAt}}`. The five-minute ticket is scoped to a ring and the public page origin. It does not authorize POST intake or network-wide diagnostics. The review application currently assumes a controlled LAN; this does not introduce per-user ring permissions where none existed.
+
+`GET /api/ivr/v1/pssel/stream?ring=1&ticket=<ticket>` uses that ticket, rather than the adapter bearer token. The optional `after` query or `Last-Event-ID` header supplies an opaque live cursor. Node checks signature, expiry, ring and supplied Origin, returns `text/event-stream` with exact-origin CORS, and sends `stream-ready`. Heartbeats carry current server epoch time. Expiry produces `stream-auth-expired` and closes the connection; the browser renews the ticket when reconnecting. Do not log ticket query strings.
+
+The live cursor includes a process identity and sequence, separate from SQLite's durable history cursor. Node retains 4,096 recent stream messages by default. An unknown process cursor, expired retention, malformed cursor or future sequence triggers `pssel-resync-required`; the browser fetches persisted history once and merges buffered live messages. Retained messages are marked `recovered:true` and use current publication time while retaining original event receipt time. They restore state without repeating historical Start/Stop/Pause/Go Live actions.
+
+`pssel-persisted` now also includes the complete normalized `event` as a compatible additive field. This restores a pending observation if it fell outside stream retention before its later commit. A persistence failure sends `pssel-persistence-error`; HTTP intake still fails/retries until durable acknowledgement. Ring filtering, replay retention, connection limits and per-client write-buffer bounds apply. Slow clients are disconnected and recover through the same cursor/history mechanism.
+
+The default browser stream URL follows the replay API origin on port 9000. `public/review/config/prototype.php` can set `psselStreamUrl` to a same-origin reverse-proxy URL. The proxy must forward streaming responses without buffering and support sufficiently long connections; it must not route the persistent request through PHP. For TLS termination, configure `fpConf.pssel.publicReviewOrigin` if PHP otherwise sees a different scheme/host from the public page.
 
 ### 4.3 Acceptance and retry contract
 

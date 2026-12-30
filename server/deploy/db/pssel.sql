@@ -20,3 +20,5 @@ CREATE TABLE IF NOT EXISTS pssel_events (
 CREATE INDEX IF NOT EXISTS idx_pssel_events_ring_cursor ON pssel_events(ring,cursor);
 CREATE INDEX IF NOT EXISTS idx_pssel_events_instance ON pssel_events(ring,match_number,source_match_id,round_number,cursor);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_pssel_receipt_event ON pssel_events(capture_id,record_sequence,event_index);
+CREATE INDEX IF NOT EXISTS idx_pssel_ring_receipt ON pssel_events(ring,CAST(received_at_epoch_us AS INTEGER) DESC,cursor DESC);
+CREATE INDEX IF NOT EXISTS idx_pssel_episode ON pssel_events(ring,match_episode_id,capture_id);
