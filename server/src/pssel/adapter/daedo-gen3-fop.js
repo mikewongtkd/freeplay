@@ -42,8 +42,8 @@ function tokenize(payload) {
   return blocks;
 }
 
-class ForDaedoGen3Fop extends Adapter {
-  static id = 'fordaedo-gen3-fop';
+class DaedoGen3Fop extends Adapter {
+  static id = 'daedo-gen3-fop';
   // WT-family signature, NOT a unique manufacturer fingerprint. Registry rejects equal candidates.
   static identify(payload) {
     if (/^UDP Port \d+ (?:connected|disconnected);\s*$/.test(payload)) return 50;
@@ -177,4 +177,4 @@ class ForDaedoGen3Fop extends Adapter {
     this.scores=values;
   }
 }
-module.exports = {ForDaedoGen3Fop, tokenize};
+module.exports = {DaedoGen3Fop, tokenize};

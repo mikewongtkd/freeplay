@@ -16,7 +16,7 @@
       "tcp": true,
       "udp": true,
       "inputProfile": "auto",
-      "adapter": "fordaedo-gen3-fop",
+      "adapter": "daedo-gen3-fop",
       "token": "",
       "outboxPath": "var",
       "maxPending": 10000,

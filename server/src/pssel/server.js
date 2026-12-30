@@ -7,7 +7,7 @@ const path = require('node:path');
 const {EventEmitter} = require('node:events');
 const {TextDecoder} = require('node:util');
 const {AdapterRegistry} = require('./adapter/base');
-const {ForDaedoGen3Fop} = require('./adapter/fordaedo-gen3-fop');
+const {DaedoGen3Fop} = require('./adapter/daedo-gen3-fop');
 const {Outbox} = require('./outbox');
 const {normalizeAddress,epochUs,randomId,bindingFor,validateBindings,envelope} = require('./model');
 
@@ -18,7 +18,7 @@ class PsselServer extends EventEmitter {
     for(const key of ['maxRecordBytes','maxSources','maxBufferedRecords','sourceIdleMs'])if(!Number.isSafeInteger(this.options[key])||this.options[key]<1)throw new Error(`Invalid ${key}`);
     if (!['auto','tcp_text','wrapper_ndjson'].includes(this.options.inputProfile)) throw new Error('Unknown input profile');
     if (!this.options.tcp && !this.options.udp) throw new Error('Enable TCP or UDP');
-    this.registry=new AdapterRegistry(options.adapters ?? [ForDaedoGen3Fop]); this.sessions=new Set(); this.udpSources=new Map();
+    this.registry=new AdapterRegistry(options.adapters ?? [DaedoGen3Fop]); this.sessions=new Set(); this.udpSources=new Map();
     this.metrics={records:0,diagnostics:0,dropped:0,connections:0}; this.sockets=new Set(); this.stopping=false;
     this.outbox=options.outbox ?? new Outbox({directory:options.outboxPath ?? path.join(__dirname,'var'),endpoint:options.endpoint ?? 'http://127.0.0.1:9000/api/ivr/v1/pssel/events',token:options.token ?? '',maxPending:options.maxPending ?? 10000});
     this.outbox.on('fault',error=>this.emit('diagnostic',{code:'delivery_quarantined',message:error.message}));

@@ -1,6 +1,6 @@
 # PSSEL server prototype
 
-A general TCP/UDP listener with source-isolated adapters, a durable raw-record outbox, and authenticated delivery to FreePlay's ingestion server. The first adapter is `adapter/fordaedo-gen3-fop.js`, extending `adapter/base.js`. It recognizes the WT semicolon message family; that family is not a unique Daedo hardware fingerprint. Adapter identification uses the first recognized complete record, and remains fixed for the source/capture. Equal adapter identification scores are rejected unless an adapter is explicitly configured.
+A general TCP/UDP listener with source-isolated adapters, a durable raw-record outbox, and authenticated delivery to FreePlay's ingestion server. The first adapter is `adapter/daedo-gen3-fop.js`, extending `adapter/base.js`. It recognizes the WT semicolon message family; that family is not a unique Daedo hardware fingerprint. Adapter identification uses the first recognized complete record, and remains fixed for the source/capture. Equal adapter identification scores are rejected unless an adapter is explicitly configured.
 
 ## Requirements and startup
 
@@ -17,7 +17,7 @@ Merge the following `pssel` block into `fpConf` in **`src/config.json`**; preser
     "tcp": true,
     "udp": true,
     "inputProfile": "auto",
-    "adapter": "fordaedo-gen3-fop",
+    "adapter": "daedo-gen3-fop",
     "ingestionUrl": "http://127.0.0.1:9000/api/ivr/v1/pssel/events",
     "token": "replace-with-the-same-private-service-token",
     "outboxPath": "var",
