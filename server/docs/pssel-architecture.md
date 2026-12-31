@@ -16,6 +16,7 @@ The proposed design has three cooperating server components on the same physical
 
 | Component | Listener | Responsibility |
 | --- | --- | --- |
+| PSSEL health | HTTP 6001 (loopback default) | Lightweight receiver/listener and outbox health; see [receiver health endpoint](../src/pssel/README.md#receiver-health-endpoint). |
 | PSSEL adapter | TCP 6000 | Receive Windows PSS connections, frame and parse messages, timestamp receipts, maintain per-source context, and queue delivery. |
 | FreePlay ingestion server | HTTP/WebSocket 9000, or `fpConf.port` | Existing video ingestion/replay plus proposed PSSEL event intake, persistence coordination, history queries, and live notifications. |
 | FreePlay IVR Review server | HTTP 3137 in the Docker deployment, or the configured native web port, commonly 80 | Serve registration, Network Management, IVR, and report pages; store PSS registrations and read persisted events. |

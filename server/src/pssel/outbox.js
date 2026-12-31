@@ -10,11 +10,13 @@ class Outbox extends EventEmitter {
     for(const [key,value] of Object.entries({maxPending,concurrency,timeoutMs,retryMs}))if(!Number.isSafeInteger(value)||value<1)throw new Error(`Invalid ${key}`);
     Object.assign(this,{directory,endpoint,token,maxPending,concurrency,timeoutMs,retryMs,fetchImpl});
     this.pending=new Map(); this.active=new Set(); this.waiters=[]; this.closed=false; this.serial=Promise.resolve();
+    this.failedRecords=new Set();this.lastSuccessfulDeliveryAt=null;
     this.metrics={accepted:0,delivered:0,retries:0,quarantined:0,lastError:null};
   }
   async start() {
     await fs.mkdir(this.directory,{recursive:true});
     await fs.mkdir(path.join(this.directory,'quarantine'),{recursive:true});
+    this.metrics.quarantined=(await fs.readdir(path.join(this.directory,'quarantine'))).filter(name=>name.endsWith('.json')).length;
     for (const name of (await fs.readdir(this.directory)).filter(x=>x.endsWith('.json')).sort()) {
       if (this.pending.size>=this.maxPending) throw new Error('Recovered outbox exceeds maxPending; increase limit before startup');
       const record=JSON.parse(await fs.readFile(path.join(this.directory,name),'utf8'));
@@ -53,7 +55,7 @@ class Outbox extends EventEmitter {
         if (![200,201].includes(response.status) || body?.data?.persisted!==true || body?.data?.eventId!==event.eventId) {
           if ([400,401,403,409,413].includes(response.status)) {
             await fs.rename(path.join(this.directory,name),path.join(this.directory,'quarantine',name));
-            this.pending.delete(name); this.metrics.quarantined++; this.metrics.lastError=`HTTP ${response.status}: ${body?.error?.message ?? 'invalid acknowledgement'}`;
+            this.pending.delete(name);this.failedRecords.delete(name); this.metrics.quarantined++; this.metrics.lastError=`HTTP ${response.status}: ${body?.error?.message ?? 'invalid acknowledgement'}`;
             this.emit('fault',new Error(this.metrics.lastError)); return;
           }
           throw new Error(`Intake HTTP ${response.status}; no durable acknowledgement`);
@@ -62,9 +64,9 @@ class Outbox extends EventEmitter {
       // Archive completed records: delivery never erases original raw evidence.
       await fs.mkdir(path.join(this.directory,'delivered'),{recursive:true});
       await fs.rename(path.join(this.directory,name),path.join(this.directory,'delivered',name));
-      this.pending.delete(name); this.metrics.delivered+=record.events.length;
+      this.pending.delete(name);this.failedRecords.delete(name);this.lastSuccessfulDeliveryAt=new Date().toISOString(); this.metrics.delivered+=record.events.length;
     } catch (error) {
-      this.metrics.retries++; this.metrics.lastError=error.message; record.nextAttempt=Date.now()+this.retryMs;
+      this.failedRecords.add(name);this.metrics.retries++; this.metrics.lastError=error.message; record.nextAttempt=Date.now()+this.retryMs;
     }
   }
   notifyIdle() { if (!this.pending.size && !this.active.size) for (const resolve of this.waiters.splice(0)) resolve(); }

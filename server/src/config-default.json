@@ -13,6 +13,8 @@
       "enabled": false,
       "host": "0.0.0.0",
       "port": 6000,
+      "healthHost": "127.0.0.1",
+      "healthPort": 6001,
       "tcp": true,
       "udp": true,
       "inputProfile": "auto",

@@ -8,17 +8,19 @@ build:
 		rm -f node_modules/update; \
 	fi
 
-# Network management service is started in the background to handle requests from the server.
+# Data management service
 management:
-	@echo "Running the FreePlay Network Management server..."
+management-start:
+	@echo "Running the FreePlay Data Management server..."
 	npm run management &
 
 management-stop:
-	@echo "Stopping the FreePlay Network Management server..."
+	@echo "Stopping the FreePlay Data Management server..."
 	@pkill -f management/worker.js
 	@pkill -f management
 
 pssel:
+pssel-start:
 	@echo "Running the FreePlay PSSEL server..."
 	npm run pssel &
 

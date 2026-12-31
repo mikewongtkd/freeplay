@@ -29,7 +29,7 @@ function event(id='capture:1:0') {
 const post=(url,body,token='test-token')=>fetch(`${url}/events`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify(body)});
 async function eventually(check,timeout=5000) {const start=Date.now();while(!await check()){if(Date.now()-start>timeout)throw new Error('Timed out');await new Promise(resolve=>setTimeout(resolve,10));}}
 async function receiver(t,dir,url,options={}) {
-  const server=new PsselServer({host:'127.0.0.1',port:0,bindings,token:'test-token',endpoint:`${url}/events`,outboxPath:path.join(dir,'outbox'),...options});
+  const server=new PsselServer({host:'127.0.0.1',port:0,healthPort:0,bindings,token:'test-token',endpoint:`${url}/events`,outboxPath:path.join(dir,'outbox'),...options});
   const errors=[];server.on('diagnostic',e=>errors.push(e));await server.start();t.after(()=>server.close());return {server,errors};
 }
 test('intake durably stores, deduplicates canonical JSON, rejects changed-ID payload and authenticates',async t=>{

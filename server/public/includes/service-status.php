@@ -18,6 +18,39 @@ function fp_ingestion_status(?array $config): array
         : ['label' => 'Running — degraded', 'color' => 'warning', 'message' => 'The ingestion server is responding but reports a health problem.'];
 }
 
+function fp_pssel_status(?array $config): array
+{
+    if ($config === null) return ['label' => 'Unknown', 'color' => 'warning', 'message' => 'FreePlay configuration is unavailable; PSSEL status cannot be checked.'];
+    $pssel = $config['pssel'] ?? [];
+    if (!is_array($pssel)) return ['label' => 'Unknown', 'color' => 'warning', 'message' => 'PSSEL configuration is invalid.'];
+    if (!($pssel['enabled'] ?? false)) return ['label' => 'Disabled', 'color' => 'secondary', 'message' => 'PSSEL is disabled in config.json.'];
+    $host = getenv('FREEPLAY_PSSEL_HOST') ?: ($pssel['healthHost'] ?? '127.0.0.1');
+    if (in_array($host, ['0.0.0.0', '::', '[::]'], true)) {
+        $host = parse_url(getenv('FREEPLAY_NODE_URL') ?: 'http://127.0.0.1', PHP_URL_HOST) ?: '127.0.0.1';
+    }
+    $port = filter_var($pssel['healthPort'] ?? 6001, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 65535]]);
+    if (!is_string($host) || !preg_match('/^(?:[a-zA-Z0-9_.-]+|\[[a-fA-F0-9:]+\]|[a-fA-F0-9:]+)$/D', $host) || $port === false) {
+        return ['label' => 'Unknown', 'color' => 'warning', 'message' => 'PSSEL health address or port is invalid.'];
+    }
+    if (str_contains($host, ':') && !str_starts_with($host, '[')) $host = '[' . $host . ']';
+    $context = stream_context_create(['http' => ['timeout' => 1, 'ignore_errors' => true, 'follow_location' => 0]]);
+    $raw = @file_get_contents('http://' . $host . ':' . $port . '/health', false, $context, 0, 16384);
+    if ($raw === false) return ['label' => 'Unavailable', 'color' => 'secondary', 'message' => 'No PSSEL health response. The receiver may be stopped or unreachable.'];
+    $health = json_decode($raw, true);
+    if (!is_array($health) || ($health['service'] ?? '') !== 'pssel' || !is_bool($health['ok'] ?? null)) {
+        return ['label' => 'Unknown', 'color' => 'warning', 'message' => 'The health endpoint did not return a valid PSSEL response.'];
+    }
+    if ($health['ok']) return ['label' => 'Running', 'color' => 'success', 'message' => 'The PSSEL receiver is responding and reports healthy.'];
+    $messages = ['shutting_down' => 'Receiver is shutting down.', 'listener_unavailable' => 'A receiver listener is unavailable.',
+        'outbox_closed' => 'The delivery outbox is closed.', 'delivery_retrying' => 'Delivery to ingestion is retrying.',
+        'records_quarantined' => 'Records were quarantined and need inspection.', 'outbox_full' => 'The delivery outbox is full.'];
+    $details = [];
+    foreach (is_array($health['reasons'] ?? null) ? $health['reasons'] : [] as $reason) {
+        if (is_string($reason) && isset($messages[$reason])) $details[] = $messages[$reason];
+    }
+    return ['label' => 'Running — degraded', 'color' => 'warning', 'message' => $details ? implode(' ', $details) : 'The PSSEL receiver reports a health problem.'];
+}
+
 function fp_worker_status(string $file, ?int $now = null): array
 {
     if (!is_file($file)) return ['label' => 'Not running', 'color' => 'secondary', 'message' => 'No administrative database or worker heartbeat is available.'];
@@ -48,6 +81,7 @@ function fp_service_status_panel(): void
     try { $config = management_config(); }
     catch (Throwable $error) { $config = null; }
     $server = fp_ingestion_status($config);
+    $pssel = fp_pssel_status($config);
     $worker = $config === null
         ? ['label' => 'Unknown', 'color' => 'warning', 'message' => 'FreePlay configuration is unavailable; worker status cannot be checked.']
         : fp_worker_status($config['managementDb']);
@@ -56,10 +90,10 @@ function fp_service_status_panel(): void
     ?>
     <section class="card shadow-sm mt-3" aria-labelledby="services-heading">
       <div class="card-body">
-        <h2 id="services-heading" class="h5">Server and Worker Dashboard</h2>
+        <h2 id="services-heading" class="h5">Services Dashboard</h2>
         <div class="row g-3">
-          <?php foreach (['Ingestion server' => $server, 'Data management worker' => $worker] as $name => $status): ?>
-          <div class="col-md-6">
+          <?php foreach (['Video Manager' => $server, 'Data Manager' => $worker, 'PSSEL Server' => $pssel] as $name => $status): ?>
+          <div class="col-md-4">
             <div class="d-flex align-items-center gap-2 mb-1"><h3 class="h6 mb-0"><?= $name ?></h3><span class="badge text-bg-<?= $status['color'] ?>"><?= management_escape($status['label']) ?></span></div>
             <p class="small text-secondary mb-0"><?= management_escape($status['message']) ?></p>
           </div>

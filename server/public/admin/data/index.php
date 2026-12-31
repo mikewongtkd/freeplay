@@ -30,6 +30,7 @@ $authorized = $conf !== null && management_authorized($conf);
 <title>FreePlay Data Management</title><link rel="stylesheet" href="../../vendor/bootstrap/5.3.3/css/bootstrap.min.css"></head>
 <body class="bg-body-tertiary"><?php require_once dirname(__DIR__, 2) . '/includes/admin-navigation.php'; fp_admin_navigation('data'); ?>
 <main class="container py-4"><h1 class="h3">Data Management</h1>
+<p>Archive, restore, or inspect the FreePlay database and video assets. Do not attempt these operations during a live event.</p>
 <?php if ($error): ?><div class="alert alert-danger"><?= management_escape($error) ?></div><?php endif; ?>
 <?php if (!$authorized): ?>
 <form method="post" class="card card-body"><input type="hidden" name="csrf" value="<?= management_escape($_SESSION['csrf'] ?? '') ?>"><label for="password" class="form-label">Administrator password</label><input id="password" type="password" name="password" class="form-control mb-3" autocomplete="current-password" required><button class="btn btn-primary">Sign in</button></form>

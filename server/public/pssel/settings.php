@@ -8,6 +8,8 @@ function pssel_settings_schema(): array
         'enabled'=>['Enable PSSEL','toggle',false,'Enables PSSEL intake and SSE in ingestion, and permits the separate receiver to start.'],
         'host'=>['Listen address','host','0.0.0.0','Address on this server to bind. 0.0.0.0 listens on all IPv4 interfaces; use :: for IPv6 or a specific local address.'],
         'port'=>['Receiver port','port',6000,'TCP and UDP use this port. The ingestion HTTP port remains fpConf.port (normally 9000).'],
+        'healthHost'=>['Health listen address','host','127.0.0.1','HTTP health endpoint bind address. Default is localhost; use 0.0.0.0 on a private Docker network when PHP runs separately.'],
+        'healthPort'=>['Health HTTP port','port',6001,'Separate HTTP port for GET /health. Keep distinct from receiver and ingestion ports.'],
         'tcp'=>['Accept TCP','toggle',true,'Accept newline-delimited source records over TCP.'],
         'udp'=>['Accept UDP','toggle',true,'Accept self-contained source datagrams over UDP.'],
         'adapter'=>['Receiver adapter','adapter','daedo-gen3-fop','Select an installed adapter, or allow identification from the initial source message.'],
@@ -190,6 +192,7 @@ function pssel_validate_settings(array $post,array $old,array $adapters): array
         $value=pssel_field_value($input[$key]??null,$field,$adapters);
         if (in_array($key,['ingestionUrl','publicReviewOrigin'],true) && $value==='') unset($settings[$key]); else $settings[$key]=$value;
     }
+    if ($settings['tcp'] && $settings['healthPort'] === $settings['port']) throw new InvalidArgumentException('Health HTTP port must differ from the TCP receiver port.');
     if (!$settings['tcp'] && !$settings['udp']) throw new InvalidArgumentException('Enable at least TCP or UDP before saving.');
     foreach (pssel_stream_schema() as $key=>$field) $settings['stream'][$key]=pssel_field_value($stream[$key]??null,$field,$adapters);
     $settings['bindings']=pssel_validate_bindings($post['bindings']??[]);

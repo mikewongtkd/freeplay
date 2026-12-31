@@ -15,7 +15,7 @@ $values=[];$adapters=[];$posted=false;
 $tokenRequest=in_array($_POST['action']??'', ['read-token','generate-token'],true);
 $categories=[
     'general'=>['General',['enabled','outboxPath']],
-    'network'=>['Network',['host','port','tcp','udp','ingestionUrl','publicReviewOrigin','sourceIdleMs']],
+    'network'=>['Network',['host','port','healthHost','healthPort','tcp','udp','ingestionUrl','publicReviewOrigin','sourceIdleMs']],
     'message-format'=>['Message Format',['adapter','inputProfile']],
     'message-limits'=>['Message Limits',['maxPending','maxRecordBytes','maxSources','maxBufferedRecords','intakeMaxPending','maxRequestBytes']],
     'pss-laptop-bindings'=>['PSS laptop bindings',[]],

@@ -19,6 +19,16 @@ The read-only token field displays 32 asterisks when a token exists. Show and Co
 
 PHP must be able to read the defaults and read/write config.json and its containing directory. Updates use a lock, revision check and atomic replacement. For Docker, mount the configuration directory writable; an individual bind-mounted or read-only config file may prevent atomic replacement. Preserve permissions that let both services read the saved configuration. Restart ingestion and the separate PSSEL receiver after saving; this page does not restart processes or change a running source assignment. The laptop-binding editor is administrator configuration, not the proposed PSS operator self-registration workflow.
 
+## Receiver health endpoint
+
+The standalone receiver serves `GET /health` on `fpConf.pssel.healthHost` (default `127.0.0.1`) and `healthPort` (default `6001`). Port 6000 remains dedicated to raw PSS traffic. Configure the health address and port in the settings page's Network category, then restart the receiver. A health bind failure aborts startup and releases the source listeners.
+
+The endpoint returns JSON identifying `service: "pssel"`, `ok`, `status`, reason codes, uptime, enabled/listening TCP and UDP states, last record receipt time, and delivery statistics: pending records, retrying records, cumulative retries, quarantined records, delivered events, and last successful delivery time. Timestamps are UTC ISO 8601. It returns HTTP 200 when healthy or 503 when degraded; unsupported methods return 405 and unknown paths return 404. Shutdown closes the health listener with the receiver.
+
+Idle input and no previous deliveries are healthy. Degradation means a configured listener failed, the outbox is closed/full, delivery is retrying, or quarantine requires inspection. Successful retries restore delivery health; historical retry totals alone do not imply degradation. Existing quarantined JSON records are counted at startup; inspect and resolve them, then restart to refresh that count. Health requests read memory only and make no database, disk, or ingestion probes. They do not guarantee future delivery or test ingestion connectivity while idle. No tokens, competitor details, raw records, source addresses, or downstream error text are returned.
+
+For a local installation, try `curl http://127.0.0.1:6001/health`. In separate Docker containers, bind the health listener to `0.0.0.0` on the private service network and set `FREEPLAY_PSSEL_HOST` in PHP to the receiver's service hostname. For wildcard health binds, PHP otherwise uses the host from `FREEPLAY_NODE_URL` or loopback. A loopback health bind is reachable only within the receiver's own host/container. Do not publish the unauthenticated health port to the public network. Network Management now uses this endpoint, including for UDP-only receivers; refresh the page to update status.
+
 ## Requirements and startup
 
 PSSEL and its ingestion persistence worker require **Node.js 22.13 or newer** (`node:sqlite`). The standalone PSSEL listener has no npm dependencies. The ingestion server retains its existing `src` dependencies. Install the complete server tree, including `src/pssel/` and `deploy/db/pssel.sql`.

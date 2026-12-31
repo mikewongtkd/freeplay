@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 const net = require('node:net');
+const http = require('node:http');
 const dgram = require('node:dgram');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -13,8 +14,10 @@ const {normalizeAddress,epochUs,randomId,bindingFor,validateBindings,envelope} =
 
 class PsselServer extends EventEmitter {
   constructor(options={}) {
-    super(); this.options={host:'0.0.0.0',port:6000,tcp:true,udp:true,inputProfile:'auto',maxRecordBytes:65536,maxSources:256,maxBufferedRecords:256,sourceIdleMs:300000,bindings:[],...options};
+    super(); this.options={host:'0.0.0.0',port:6000,healthHost:'127.0.0.1',healthPort:6001,tcp:true,udp:true,inputProfile:'auto',maxRecordBytes:65536,maxSources:256,maxBufferedRecords:256,sourceIdleMs:300000,bindings:[],...options};
     validateBindings(this.options.bindings);
+    if(!Number.isInteger(this.options.healthPort)||this.options.healthPort<0||this.options.healthPort>65535)throw new Error('Invalid healthPort');
+    this.startedAt=null;this.lastReceivedAt=null;this.listenerFault=false;this.udpListening=false;
     for(const key of ['maxRecordBytes','maxSources','maxBufferedRecords','sourceIdleMs'])if(!Number.isSafeInteger(this.options[key])||this.options[key]<1)throw new Error(`Invalid ${key}`);
     if (!['auto','tcp_text','wrapper_ndjson'].includes(this.options.inputProfile)) throw new Error('Unknown input profile');
     if (!this.options.tcp && !this.options.udp) throw new Error('Enable TCP or UDP');
@@ -34,7 +37,7 @@ class PsselServer extends EventEmitter {
       if (this.options.tcp) {
         this.tcp=net.createServer(socket=>this.accept(socket));
         await new Promise((resolve,reject)=>{this.tcp.once('error',reject);this.tcp.listen(this.options.port,this.options.host,resolve);});
-        this.tcp.on('error',error=>this.emit('diagnostic',{code:'tcp_error',message:error.message}));
+        this.tcp.on('error',error=>{this.listenerFault=true;this.emit('diagnostic',{code:'tcp_error',message:error.message});});
       }
       if (this.options.udp) {
         this.udp=dgram.createSocket(net.isIP(this.options.host)===6?'udp6':'udp4');
@@ -49,8 +52,19 @@ class PsselServer extends EventEmitter {
         });
         const port=this.options.port===0 && this.tcp ? this.tcp.address().port : this.options.port;
         await new Promise((resolve,reject)=>{this.udp.once('error',reject);this.udp.bind(port,this.options.host,resolve);});
-        this.udp.on('error',error=>this.emit('diagnostic',{code:'udp_error',message:error.message}));
+        this.udpListening=true;this.udp.on('close',()=>{this.udpListening=false;});
+        this.udp.on('error',error=>{this.listenerFault=true;this.emit('diagnostic',{code:'udp_error',message:error.message});});
       }
+      this.healthServer=http.createServer({requestTimeout:5000,headersTimeout:5000,maxHeaderSize:8192},(req,res)=>{
+        res.setHeader('Content-Type','application/json');res.setHeader('Cache-Control','no-store');
+        if(req.url!=='/health'){res.writeHead(404);res.end(JSON.stringify({ok:false,error:'not_found'}));return;}
+        if(req.method!=='GET'){res.setHeader('Allow','GET');res.writeHead(405);res.end(JSON.stringify({ok:false,error:'method_not_allowed'}));return;}
+        const health=this.health();res.writeHead(health.ok?200:503);res.end(JSON.stringify(health));
+      });
+      this.healthServer.timeout=5000;this.healthServer.keepAliveTimeout=1000;this.healthServer.maxRequestsPerSocket=100;
+      await new Promise((resolve,reject)=>{this.healthServer.once('error',reject);this.healthServer.listen(this.options.healthPort,this.options.healthHost,resolve);});
+      this.healthServer.on('error',error=>this.emit('diagnostic',{code:'health_error',message:error.message}));
+      this.startedAt=Date.now();
       this.cleanup=setInterval(()=>{for(const [key,s] of this.udpSources) if(!s.queued && Date.now()-s.lastSeen>this.options.sourceIdleMs){this.udpSources.delete(key);this.sessions.delete(s);}},1000); this.cleanup.unref();
       return this;
     } catch(error) { await this.close(); throw error; }
@@ -92,6 +106,7 @@ class PsselServer extends EventEmitter {
   }
   receive(s,bytes,socket=null,forcedError=null,receivedAtEpochUs=epochUs()) {
     if (this.stopping) { this.metrics.dropped++;return; }
+    this.lastReceivedAt=new Date().toISOString();
     const record={sequence:++s.sequence,receivedAtEpochUs,bytes:Buffer.from(bytes),error:forcedError}; s.lastSeen=Date.now();
     if(s.queued>=this.options.maxBufferedRecords){this.metrics.dropped++;this.emit('diagnostic',{code:'source_overload',message:'Input queue full; record not journaled'});socket?.destroy();return;}
     s.queued++; 
@@ -130,9 +145,24 @@ class PsselServer extends EventEmitter {
     for(const event of events) this.emit('event',event);
   }
   diagnostic(code,message) {this.metrics.diagnostics++;this.emit('diagnostic',{code,message});return {type:'source.diagnostic',data:{code,message,severity:'warning',scope:'network'},context:{}};}
+  health() {
+    const listeners={tcp:{enabled:this.options.tcp,listening:!!this.tcp?.listening},udp:{enabled:this.options.udp,listening:this.udpListening}};
+    const reasons=[];
+    if(this.stopping)reasons.push('shutting_down');
+    if(this.listenerFault || Object.values(listeners).some(listener=>listener.enabled&&!listener.listening))reasons.push('listener_unavailable');
+    if(this.outbox.closed)reasons.push('outbox_closed');
+    if(this.outbox.failedRecords?.size)reasons.push('delivery_retrying');
+    if(this.outbox.metrics.quarantined)reasons.push('records_quarantined');
+    if(this.outbox.pending.size>=this.outbox.maxPending)reasons.push('outbox_full');
+    return {service:'pssel',version:1,ok:reasons.length===0,status:reasons.length?'degraded':'running',reasons,
+      uptimeSeconds:this.startedAt===null?0:Math.floor((Date.now()-this.startedAt)/1000),listeners,lastReceivedAt:this.lastReceivedAt,
+      delivery:{pendingRecords:this.outbox.pending.size,retryingRecords:this.outbox.failedRecords?.size??0,retries:this.outbox.metrics.retries,
+        quarantinedRecords:this.outbox.metrics.quarantined,deliveredEvents:this.outbox.metrics.delivered,lastSuccessfulDeliveryAt:this.outbox.lastSuccessfulDeliveryAt??null}};
+  }
   address() {return this.tcp?.address()??this.udp?.address();}
   async close() {
     this.stopping=true; clearInterval(this.cleanup);
+    if(this.healthServer?.listening){const closed=new Promise(resolve=>this.healthServer.close(resolve));this.healthServer.closeAllConnections();await closed;}
     for(const socket of this.sockets)socket.destroy();
     await Promise.all([this.tcp?.listening ? new Promise(resolve=>this.tcp.close(resolve)):null,this.udp ? new Promise(resolve=>{try{this.udp.close(resolve);}catch{resolve();}}):null]);
     await Promise.all([...this.sessions].map(s=>s.closePromise??s.chain)); await this.outbox.close();
@@ -149,7 +179,7 @@ async function main() {
   const options={...pssel,endpoint:pssel.ingestionUrl??`http://127.0.0.1:${config.port??9000}/api/ivr/v1/pssel/events`,outboxPath:path.resolve(__dirname,pssel.outboxPath??'var')};
   const server=new PsselServer(options);
   server.on('diagnostic',data=>console.warn(JSON.stringify({timestamp:new Date().toISOString(),...data})));
-  await server.start(); console.log(JSON.stringify({service:'pssel',address:server.address(),tcp:options.tcp,udp:options.udp}));
+  await server.start(); console.log(JSON.stringify({service:'pssel',address:server.address(),healthAddress:server.healthServer.address(),tcp:options.tcp,udp:options.udp}));
   let closing=false; for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{if(closing)return;closing=true;void server.close().then(()=>process.exit(0),error=>{console.error(error);process.exit(1);});});
 }
 if(require.main===module)main().catch(error=>{console.error(error.message);process.exitCode=1;});

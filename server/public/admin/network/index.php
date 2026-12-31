@@ -14,6 +14,7 @@ catch (Throwable $exception) { error_log('FreePlay network: ' . $exception->getM
 <?php fp_admin_navigation('network'); ?>
 <main class="container py-4">
   <h1 class="h3">Network Management</h1>
+  <p>Monitor the ingestion server, data management worker, PSSEL server, and device connectivity. Changes to config.json require a service restart.</p>
   <?php fp_service_status_panel(); ?>
   <section class="card shadow-sm mt-3" aria-labelledby="devices-heading"><div class="card-body">
     <h2 id="devices-heading" class="h5">Devices</h2>

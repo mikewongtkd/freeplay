@@ -25,7 +25,7 @@ test('save creates config, stores generated token and typed settings, and redire
  const redirected=request(f,{session:get.session});assert.match(redirected.html,/settings saved/);assert.equal(field(redirected.html,'settings[token]'),'');assert.ok(!redirected.html.includes(conf.fpConf.pssel.token),'existing secret is fetched only on demand');assert.match(redirected.html,/<input id="pssel-token"[^>]*value="\*{32}"[^>]*readonly/);
 });
 test('existing values override defaults, blank token retains secret, and unrelated JSON shapes survive',t=>{
- const original={extra:{empty:{}},fpConf:{port:9999,adminPass:'',feature:{empty:{}},pssel:{port:6001,token:'existing-private-token',extension:{nested:{}},stream:{custom:{}}}}};const f=fixture(t,original),model=load(f);
+ const original={extra:{empty:{}},fpConf:{port:9999,adminPass:'',feature:{empty:{}},pssel:{port:6001,healthPort:6002,token:'existing-private-token',extension:{nested:{}},stream:{custom:{}}}}};const f=fixture(t,original),model=load(f);
  assert.equal(model.settings.port,6001);assert.equal(model.settings.tcp,true);const get=request(f);assert.ok(!get.html.includes(original.fpConf.pssel.token));
  const body={...post(model),action:'save',csrf:field(get.html,'csrf'),revision:model.revision};body.settings.token='';body.settings.udp='0';
  assert.equal(request(f,{session:get.session,method:'POST',body}).status,303);
@@ -33,7 +33,7 @@ test('existing values override defaults, blank token retains secret, and unrelat
 });
 test('controlled values, numeric ranges, URLs, tokens and transport toggles are validated',t=>{
  const f=fixture(t),baseline=post(load(f));
- for(const patch of [{adapter:'../../outside'},{inputProfile:'udp_datagram'},{port:'70000'},{maxPending:'1.5'},{host:'not-an-ip'},{ingestionUrl:'file:///tmp/settings'},{ingestionUrl:'http://localhost:9000/wrong'},{publicReviewOrigin:'https://example.test/path'},{token:'short'},{tcp:'0',udp:'0'}]){
+ for(const patch of [{healthPort:'6000'},{adapter:'../../outside'},{inputProfile:'udp_datagram'},{port:'70000'},{maxPending:'1.5'},{host:'not-an-ip'},{ingestionUrl:'file:///tmp/settings'},{ingestionUrl:'http://localhost:9000/wrong'},{publicReviewOrigin:'https://example.test/path'},{token:'short'},{tcp:'0',udp:'0'}]){
   const body=structuredClone(baseline);Object.assign(body.settings,patch);assert.equal(validate(f,body).ok,false,JSON.stringify(patch));
  }
  const valid=structuredClone(baseline);Object.assign(valid.settings,{adapter:'',host:'::',inputProfile:'wrapper_ndjson',ingestionUrl:'http://ingestion:9000/api/ivr/v1/pssel/events',publicReviewOrigin:'https://example.test:3137'});
