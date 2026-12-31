@@ -5,11 +5,12 @@ function fp_admin_navigation(string $current, ?string $indicator = null, bool $c
 {
     $pages = [
         'dashboard' => ['/index.php', 'Dashboard'],
-        'network' => ['/admin/network/index.php', 'Network Management'],
-        'data' => ['/admin/data/index.php', 'Data Management'],
-        'tests' => ['/tests/index.php', 'Test Suites'],
         'matches' => ['/review/matches.php', 'Match Report'],
         'report' => ['/review/report.php', 'IVR Report'],
+        'network' => ['/admin/network/index.php', 'Network Management'],
+        'data' => ['/admin/data/index.php', 'Data Management'],
+        'pssel' => ['/pssel/index.php', 'PSSEL settings'],
+        'tests' => ['/tests/index.php', 'Test Suites'],
     ];
     ?>
     <nav class="navbar navbar-dark bg-dark shadow-sm" aria-label="Administrative navigation">
