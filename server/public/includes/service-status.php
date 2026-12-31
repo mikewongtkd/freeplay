@@ -91,13 +91,19 @@ function fp_service_status_panel(): void
     <section class="card shadow-sm mt-3" aria-labelledby="services-heading">
       <div class="card-body">
         <h2 id="services-heading" class="h5">Services Dashboard</h2>
-        <div class="row g-3">
-          <?php foreach (['Video Manager' => $server, 'Data Manager' => $worker, 'PSSEL Server' => $pssel] as $name => $status): ?>
-          <div class="col-md-4">
-            <div class="d-flex align-items-center gap-2 mb-1"><h3 class="h6 mb-0"><?= $name ?></h3><span class="badge text-bg-<?= $status['color'] ?>"><?= management_escape($status['label']) ?></span></div>
-            <p class="small text-secondary mb-0"><?= management_escape($status['message']) ?></p>
-          </div>
+        <div class="table-responsive">
+          <table class="table table-striped align-middle mb-0" aria-labelledby="services-heading">
+            <thead><tr><th scope="col">Service</th><th scope="col">Status</th><th scope="col">Message</th></tr></thead>
+            <tbody>
+          <?php foreach (['Video Manager' => $server, 'PSSEL' => $pssel, 'Data Management' => $worker] as $name => $status): ?>
+              <tr>
+                <th scope="row"><?= management_escape($name) ?></th>
+                <td><span class="badge text-bg-<?= $status['color'] ?>"><?= management_escape($status['label']) ?></span></td>
+                <td class="small text-secondary"><?= management_escape($status['message']) ?></td>
+              </tr>
           <?php endforeach; ?>
+            </tbody>
+          </table>
         </div>
         <p class="small text-secondary mt-3 mb-0">Checked <?= management_escape($checked) ?>. Refresh the page to check again.</p>
       </div>
