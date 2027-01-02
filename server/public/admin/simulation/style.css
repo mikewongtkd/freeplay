@@ -1,0 +1,137 @@
+.description-cell {
+  min-width: 16rem;
+  max-width: 36rem;
+  white-space: pre-wrap;
+}
+.annotation-shell { max-width: 1920px; }
+
+.camera-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .75rem;
+}
+
+.camera-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--bs-border-color);
+  border-radius: .5rem;
+  background: #101722;
+  color: #fff;
+}
+
+.camera-card header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .25rem;
+  padding: .5rem .75rem;
+  font-size: .85rem;
+}
+.camera-card header span { color: #bec9d8; }
+
+.camera-screen {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #06090d;
+}
+
+.camera-screen video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.camera-placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  color: #c2cad4;
+  background: #101722;
+  text-align: center;
+}
+.camera-placeholder[hidden] { display: none; }
+
+.editor-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.annotation-list {
+  max-height: 36rem;
+  overflow-y: auto;
+}
+
+.annotation-select {
+  min-width: 0;
+  text-align: left;
+  white-space: normal;
+}
+
+.annotation-markers {
+  position: relative;
+  height: 1.25rem;
+  margin: 0 .6rem;
+}
+
+.annotation-marker {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  border: 0;
+  border-radius: 50%;
+  width: .65rem;
+  height: .65rem;
+  padding: 0;
+  background: #000;
+}
+.annotation-marker.chung { background: var(--bs-primary); }
+.annotation-marker.hong { background: var(--bs-danger); }
+
+.annotation-marker.selected {
+  outline: 2px solid #111;
+  outline-offset: 2px;
+}
+
+.timeline-ticks {
+  display: block;
+  width: 100%;
+}
+.cursor-readout, .duration-readout { white-space: nowrap; }
+
+.legacy-annotation {
+  white-space: pre-wrap;
+  max-height: 12rem;
+  overflow: auto;
+}
+
+.camera-placeholder.boundary-still {
+  inset: auto 0 0;
+  display: block;
+  padding: .25rem .5rem;
+  background: rgb(16 23 34 / 80%);
+  font-size: .8rem;
+}
+
+@media (width <= 767px) {
+  .editor-row { grid-template-columns: 1fr; }
+  .camera-card header span { display: none; }
+
+  .camera-card header {
+    font-size: .7rem;
+    padding: .3rem;
+  }
+}
+
+.annotation-select,
+.annotation-select:hover,
+.annotation-select:focus,
+.annotation-select:active {
+  color: #000;
+  text-decoration: none;
+}

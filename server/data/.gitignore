@@ -3,3 +3,4 @@ network-laptops.json
 freeplay.sqlite*
 management.sqlite*
 video/*
+simulated/*
