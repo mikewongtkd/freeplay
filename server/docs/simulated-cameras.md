@@ -61,6 +61,8 @@ Each ring must have independent simulation state even when several rings share t
 
 ## 5A. Simulated PSS events through PSSEL
 
+Currently the IVR Review System, the Ingestion server, and the PSSEL intake server are being developed in another git fork. Additionally, the match videos have not yet been curated. While these milestones are progressing, simply review this section and do not act on them. When the PSSEL subsystem of FreePlay is further developed, the branches will be merged and then you will be asked to implement this section. Also suspend all acceptance tests related to PSSEL until you are asked to implement simulated PSS events.
+
 The IVR Review System shall simulate PSS events associated with curated match footage. On first live viewing of the frame at a PSS event's round-relative time offset, send the corresponding PSS event message to the PSSEL server intake via TCP. On subsequent viewings (including IVR replay), retrieve the already recorded event using the existing PSSEL event retrieval interface and render the normal timeline annotation. Do not resend events on replay, seek, reverse playback, repeated still requests, camera switching or browser refresh.
 
 - If a curated match directory (e.g. `match-sim-01`) contains `pss-events.json` and PSS simulation is enabled then the IVR Review System shall simulate PSS events. Discover the PSS event data alongside the footage; do not hard-code event schedules. Inspect the existing PSSEL specifications and implementation for the actual TCP framing, message fields, adapter selection, identifiers and HTTP retrieval contract. Do not invent a wire format or infer scoring events from video pixels.

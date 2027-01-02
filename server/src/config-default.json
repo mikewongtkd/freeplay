@@ -8,6 +8,7 @@
     "db": "/data/freeplay.sqlite",
     "port": 9000,
     "videoDir": "/data/video",
-    "networkDevices": []
+    "networkDevices": [],
+    "simulate": null
   }
 }

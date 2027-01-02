@@ -3,9 +3,11 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/includes/mock-data.php';
 require_once __DIR__ . '/match-schema.php';
+require_once __DIR__ . '/simulation.php';
 
 function ivr_db(): PDO
 {
+    if (ivr_simulation_selection()['active']) throw new RuntimeException('Simulated-camera training storage is not ready; database access is blocked to protect real records.');
     static $pdo = null;
     if ($pdo instanceof PDO) return $pdo;
     $path = getenv('FREEPLAY_DB') ?: '/data/freeplay.sqlite';
@@ -70,4 +72,10 @@ function ivr_now(): array
 {
     $epoch = microtime(true);
     return ['epochSeconds' => $epoch, 'epochUs' => sprintf('%.0f', $epoch * 1000000), 'iso' => gmdate('c')];
+}
+
+// The initial simulation foundation intentionally permits no training writes,
+// including schema initialization on GET, until provenance/isolation is complete.
+if (str_starts_with($_SERVER['SCRIPT_NAME'] ?? '', '/review/api/') && ivr_simulation_selection()['active']) {
+    ivr_json(['ok' => false, 'error' => ['code' => 'simulation_not_ready', 'message' => 'Simulated-camera playback and training storage are not ready. Real match and review records have not been changed.']], 503);
 }

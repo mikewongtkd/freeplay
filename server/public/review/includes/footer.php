@@ -1,5 +1,6 @@
 <div id="toastRegion" class="toast-container position-fixed bottom-0 end-0 p-3" aria-live="polite"></div>
 <script>window.FREEPLAY_IVR = <?= json_encode([
+    'simulationSelected' => ($simulationSelection ?? ivr_simulation_selection())['active'],
     'ring' => $ring,
     'match' => $matchRequestError === null && $requestedMatchNumber !== '' ? $requestedMatchNumber : null,
     'round' => $requestedRound ?? 1,

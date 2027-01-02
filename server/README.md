@@ -68,3 +68,8 @@ the current configured timezone and timezone-aware day boundaries.
 ## Network Management
 
 Open **Network Management** in the navigation menu for server/worker status and per-ring camera/laptop latency checks. Laptops are detected when they open the review app. See [network-management.md](docs/network-management.md) for discovery, optional address overrides, and ping requirements.
+
+
+### Simulated camera preparation
+
+Camera simulation is under development. Configuration validation, read-only media inventory, dashboard diagnostics and real-camera rejection are available; simulated playback and training writes are intentionally gated pending curated footage inspection and provenance support. PSS event simulation is deferred. See [implementation status and setup](docs/simulated-cameras-implementation.md) and the [design specification](docs/simulated-cameras.md).

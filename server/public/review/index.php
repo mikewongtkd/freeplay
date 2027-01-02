@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/includes/simulation.php';
+$simulationSelection = ivr_simulation_selection();
 $config = require __DIR__ . '/config/prototype.php';
 $ringValue = filter_input(INPUT_GET, 'ring', FILTER_VALIDATE_INT);
 $ring = $ringValue === false || $ringValue === null ? $config['defaultRing'] : max(1, min(14, $ringValue));
@@ -87,6 +89,11 @@ if ($requestedMatchNumber !== '') {
 }
 require __DIR__ . '/includes/header.php';
 ?>
+<?php if ($simulationSelection['active']): ?>
+<section id="simulationDiagnostics" class="container-fluid py-2" aria-live="polite">
+  <div class="alert alert-warning mb-0" role="alert"><strong>Simulated cameras — preparation only.</strong> Playback and training writes are disabled pending verified footage mapping and database provenance. Real tablet connections are rejected. <?= htmlspecialchars($simulationSelection['error'] ?? '', ENT_QUOTES, 'UTF-8') ?></div>
+</section>
+<?php endif; ?>
 <main id="ivrMain" class="ivr-shell" tabindex="-1">
   <section id="statusStrip" class="status-strip" aria-live="polite"></section>
   <?php require __DIR__ . '/views/mcv.php'; ?>

@@ -1,3 +1,4 @@
+import { simulationPreflight } from "./simulation-preflight.js";
 import { applyTimelineWindow } from "./timeline-window.js";
 import { registerReviewLaptop } from "./laptop-presence.js";
 import {fillAnnotationTimes} from "./annotation-times.js";
@@ -1066,6 +1067,7 @@ async function dispatch(action, element) {
 }
 
 async function bootstrapApp() {
+  if (!await simulationPreflight(toast)) return;
   try {
     const data = await mockServer.bootstrap(
         window.FREEPLAY_IVR?.ring || 1,

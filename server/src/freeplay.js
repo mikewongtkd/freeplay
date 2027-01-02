@@ -22,6 +22,7 @@ const {parseFpv1Binary,validateHello,sequenceDelta,BUFFER_FLAG_KEY_FRAME,BUFFER_
 const {GopBuilder,GopReplayCache}=require('./gop');
 const {extractConfig,CodecConfigTracker,FragmentedMp4Recorder}=require('./recorder');
 const {ReplayService}=require('./replay-service');
+const {SimulationService}=require('./simulation/service');
 const {createTestManager}=require('./test/test-manager');
 
 const ROOT=path.resolve(__dirname,fpConf.root||'..');
@@ -80,13 +81,24 @@ function liveView(s){const c=s.cache.getStats();return {streamId:s.streamId,stre
 
 const testManager=createTestManager({clock,db,liveStreams,protocol,recorder:{extractConfig,CodecConfigTracker,FragmentedMp4Recorder},replayCache:GopReplayCache,config,metrics,events:ingestEvents,root:ROOT,dbPath:DB_PATH,videoDir:VIDEO_DIR,testMode:process.env.FREEPLAY_TEST_MODE==='1'});
 const replayService=new ReplayService({db,liveStreams,root:ROOT,videoDir:VIDEO_DIR,camerasPerRing:config.camerasPerRing});
+const simulation=new SimulationService({config:fpConf,configDir:__dirname});
 const server=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://localhost');
+ if(u.pathname.startsWith('/api/ivr/v1/simulation')){
+  res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Cache-Control','no-store');
+  const ring=Number(u.searchParams.get('ring')||1);
+  if(!Number.isInteger(ring)||ring<1||ring>config.maxRings){res.writeHead(400,{'Content-Type':'application/json'});return res.end(JSON.stringify({ok:false,error:{code:'invalid_ring',message:'Invalid ring.'}}));}
+  if(req.method==='GET'&&u.pathname==='/api/ivr/v1/simulation/events')return simulation.events(req,res,ring);
+  if(req.method==='GET'&&u.pathname==='/api/ivr/v1/simulation'){void simulation.status(ring).then(data=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify({ok:true,data}));});return;}
+ }
+ if(simulation.settings.active && (u.pathname.startsWith('/api/ivr/v1/')||u.pathname==='/api/replay'||u.pathname.startsWith('/api/tests'))){
+  res.writeHead(503,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*','Cache-Control':'no-store'});return res.end(JSON.stringify({ok:false,error:{code:'simulation_not_ready',message:'Simulated camera media is not ready. Live recordings are not available in simulated-camera mode.'}}));
+ }
  if(u.pathname.startsWith('/api/ivr/v1/')){void replayService.handle(req,res,u);return;}
  res.setHeader('Content-Type','application/json');res.setHeader('Cache-Control','no-store');
  if(req.url.startsWith('/api/tests')){void testManager.handleHttp(req,res);return;}
  if(req.method==='GET'&&req.url==='/health'){let free=null;try{free=fs.statfsSync(VIDEO_DIR).bavail*fs.statfsSync(VIDEO_DIR).bsize;}catch(_){} const cacheBytes=[...liveStreams.values()].reduce((n,s)=>n+s.cache.bytes,0);return res.end(JSON.stringify({ok:metrics.databaseHealthy&&metrics.writerErrors===0,service:'freeplay',version:1,timezone,activeStreams:liveStreams.size,uptimeSeconds:Math.floor(process.uptime()),...metrics,aggregateBitrate:[...liveStreams.values()].reduce((n,s)=>n+s.measuredBitrate,0),ramReplayCacheBytes:cacheBytes,diskFreeBytes:free,hostname:os.hostname()}));}
- if(req.method==='GET'&&req.url==='/api/live')return res.end(JSON.stringify({ok:true,timezone,updatedAt:iso(),streams:[...liveStreams.values()].map(liveView)}));
+ if(req.method==='GET'&&req.url==='/api/live')return res.end(JSON.stringify({ok:true,timezone,updatedAt:iso(),mode:simulation.settings.mode,streams:simulation.settings.active?[]:[...liveStreams.values()].map(liveView)}));
  if(req.method==='GET'&&u.pathname==='/api/replay'){const ring=Number(u.searchParams.get('ring')),time=BigInt(u.searchParams.get('time')||Date.now()*1000),before=Number(u.searchParams.get('before')||8),after=Number(u.searchParams.get('after')||4),start=time-BigInt(Math.round(before*1e6)),end=time+BigInt(Math.round(after*1e6));const cameras=[];for(let camera=1;camera<=config.camerasPerRing;camera++){const id=`ring${ring}_cam${camera}`,s=liveStreams.get(id),gops=s?s.cache.query(start,end):[];cameras.push({streamId:id,source:gops.length?'ram':'disk',available:gops.length>0,startTimeEpochUs:gops.length?String(gops[0].startServerEpochUs):null,endTimeEpochUs:gops.length?String(gops[gops.length-1].endServerEpochUs):null,fragments:gops.map(g=>({startTimeEpochUs:String(g.startServerEpochUs),endTimeEpochUs:String(g.endServerEpochUs),complete:g.complete,sequenceGapCount:g.sequenceGapCount,estimatedMissingBuffers:g.estimatedMissingBuffers}))});}return res.end(JSON.stringify({ok:true,ring,requestedTimeEpochUs:String(time),beforeSeconds:before,afterSeconds:after,cameras}));}
  res.statusCode=404;res.end(JSON.stringify({ok:false,error:{code:'not_found',message:'Not found'}}));
 });
@@ -96,7 +108,13 @@ wss.on('connection',(ws,req)=>{let state=null;ws.isAlive=true;ws.on('pong',()=>{
  ws.on('message',async (data,isBinary)=>{
   if(state?.isThrottled) await new Promise(r=>setTimeout(r,100));
   try{
-  if(!state){if(isBinary)throw new ProtocolError('hello_required','Binary video is not accepted before hello');let parsed;try{parsed=JSON.parse(data.toString('utf8'));}catch(_){throw new ProtocolError('invalid_json','Control message is not valid JSON');}const hello=validateHello(parsed,config);if(liveStreams.has(hello.streamId)){metrics.rejectedStreams++;send(ws,{type:'hello_ack',accepted:false,reason:'duplicate_stream'});return setTimeout(()=>ws.close(1008,'duplicate_stream'),100);}
+  if(!state){if(isBinary)throw new ProtocolError('hello_required','Binary video is not accepted before hello');let parsed;try{parsed=JSON.parse(data.toString('utf8'));}catch(_){throw new ProtocolError('invalid_json','Control message is not valid JSON');}if(simulation.settings.active){
+    const ring=Number.isInteger(parsed?.ring)&&parsed.ring>0&&parsed.ring<=config.maxRings?parsed.ring:null;
+    const camera=Number.isInteger(parsed?.camera)?parsed.camera:null;simulation.reject(ring,camera);metrics.rejectedStreams++;
+    send(ws,{type:'hello_ack',accepted:false,reason:'simulated_camera_mode',message:'Real camera connections are disabled in simulated-camera mode.'});
+    return ws.close(1008,'simulated_camera_mode');
+   }
+   const hello=validateHello(parsed,config);if(liveStreams.has(hello.streamId)){metrics.rejectedStreams++;send(ws,{type:'hello_ack',accepted:false,reason:'duplicate_stream'});return setTimeout(()=>ws.close(1008,'duplicate_stream'),100);}
    const now=iso();safeDb(()=>sql.upsertCamera.run({...hello,resolution:`${hello.width}x${hello.height}`,now}));const camera=sql.camera.get(hello.streamId);if(!camera)throw new Error('Unable to register camera');const session=safeDb(()=>sql.session.run(camera.id,hello.streamId,now,now,req.socket.remoteAddress||'',hello.codec,hello.width,hello.height,hello.fps,hello.bitrate,hello.keyframeInterval,hello.encoder));if(!session)throw new Error('Unable to create session');
    state={socket:ws,streamId:hello.streamId,hello,cameraId:camera.id,sessionId:Number(session.lastInsertRowid),peer:req.socket.remoteAddress,connectedAt:Date.now(),lastMessageAt:Date.now(),lastPongAt:Date.now(),lastSequence:null,buffers:0,bytes:0,keyframes:0,codecConfigBuffers:0,codecConfig:null,codecConfigs:new Map(),codecConfigTracker:new CodecConfigTracker(),codecConfigVersion:0,sequenceGaps:0,missing:0,gop:new GopBuilder(hello.streamId),cache:new GopReplayCache(config.ramSeconds,config.ramBytes),writerHealthy:true,activeFile:null,lastError:null,status:null,measuredFps:0,measuredBitrate:0,sampleAt:Date.now(),sampleBuffers:0,sampleBytes:0};
    state.recorder=new FragmentedMp4Recorder({videoDir:VIDEO_DIR,clock,hello,fileSeconds:config.fileSeconds,onOpen:(file,gop,size)=>{const rel=path.relative(ROOT,file);const x=sql.openFile.run(state.cameraId,state.sessionId,rel,iso(),String(gop.startPtsUs),state.codecConfigVersion,size);ingestEvents.emit('test:observation',{type:'file-open',streamId:state.streamId,ring:hello.ring,file:rel});return Number(x.lastInsertRowid);},onFragment:(id,gop,o,l,size)=>sql.updateFile.run(size,String(gop.endPtsUs),id),onClose:(id,gop,size)=>{sql.closeFile.run(iso(),gop?String(gop.endPtsUs):null,size,id);ingestEvents.emit('test:observation',{type:'file-close',streamId:state.streamId,ring:hello.ring,fileId:id,size});}});
@@ -117,7 +135,7 @@ wss.on('connection',(ws,req)=>{let state=null;ws.isAlive=true;ws.on('pong',()=>{
 
 const statsTimer=setInterval(()=>{const now=Date.now(),snapshot={};for(const s of liveStreams.values()){const seconds=Math.max((now-s.sampleAt)/1000,.001),dbuf=s.buffers-s.sampleBuffers,dbytes=s.bytes-s.sampleBytes;s.measuredFps=dbuf/seconds;s.measuredBitrate=Math.round(dbytes*8/seconds);s.sampleAt=now;s.sampleBuffers=s.buffers;s.sampleBytes=s.bytes;const c=s.cache.getStats();safeDb(()=>sql.stats.run(s.cameraId,s.sessionId,iso(),iso(),s.measuredFps,s.measuredBitrate,s.measuredBitrate,s.buffers,s.missing,s.bytes,s.keyframes,s.bytes,s.buffers,s.codecConfigBuffers,s.sequenceGaps,s.missing,c.seconds,c.bytes));snapshot[s.streamId]=liveView(s);}try{fs.writeFileSync(path.join(DATA_DIR,'live-status.json'),JSON.stringify({updated_at:iso(),timezone,cameras:snapshot},null,2));}catch(e){console.error(JSON.stringify({timestamp:iso(),event:'status_write_error',error:e.message}));}},config.statsSeconds*1000);statsTimer.unref();
 const heartbeat=setInterval(()=>{for(const ws of wss.clients){const s=[...liveStreams.values()].find(x=>x.socket===ws);if(ws.isAlive===false||(s&&Date.now()-s.lastMessageAt>config.staleSeconds*1000)){ws.terminate();continue;}ws.isAlive=false;ws.ping();}},Math.min(5000,config.staleSeconds*500));heartbeat.unref();
-let shuttingDown=false;function shutdown(signal){if(shuttingDown)return;shuttingDown=true;console.log(JSON.stringify({timestamp:iso(),event:'shutdown',signal}));clearInterval(statsTimer);clearInterval(heartbeat);wss.close();for(const s of liveStreams.values())s.socket.close(1001,'server_shutdown');server.close(()=>{try{db.close();}finally{process.exit(0);}});setTimeout(()=>process.exit(1),5000).unref();}process.on('SIGINT',()=>shutdown('SIGINT'));process.on('SIGTERM',()=>shutdown('SIGTERM'));
+let shuttingDown=false;function shutdown(signal){if(shuttingDown)return;shuttingDown=true;console.log(JSON.stringify({timestamp:iso(),event:'shutdown',signal}));clearInterval(statsTimer);clearInterval(heartbeat);simulation.close();wss.close();for(const s of liveStreams.values())s.socket.close(1001,'server_shutdown');server.close(()=>{try{db.close();}finally{process.exit(0);}});setTimeout(()=>process.exit(1),5000).unref();}process.on('SIGINT',()=>shutdown('SIGINT'));process.on('SIGTERM',()=>shutdown('SIGTERM'));
 server.listen(PORT,'0.0.0.0',()=>console.log(JSON.stringify({timestamp:iso(),event:'server_start',port:PORT,database:DB_PATH,videoDir:VIDEO_DIR})));
 
-module.exports={server,wss,liveStreams,testManager,ingestEvents,replayService};
+module.exports={server,wss,liveStreams,testManager,ingestEvents,replayService,simulation};
